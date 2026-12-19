@@ -16,12 +16,12 @@
 #include "options.h"
 #include <algorithm>
 
-using namespace lp2;
+using namespace el;
 
 // ---------------------------------------------------------------------------
 // Console / title info
 // ---------------------------------------------------------------------------
-GUEST_IMPORT(XGetLanguage) { Ret(ctx, uint32_t(options::Language())); }   // lostplanet2.ini language
+GUEST_IMPORT(XGetLanguage) { Ret(ctx, uint32_t(options::Language())); }   // eatlead.ini language
 GUEST_IMPORT(XGetGameRegion) { Ret(ctx, 0xFFFF); } // region free
 
 GUEST_IMPORT(XamGetExecutionId)
@@ -181,8 +181,8 @@ constexpr uint64_t kXuid = 0xB13EBABEBABEBABEull;
 
 GUEST_IMPORT(XamUserGetSigninState)
 {
-    // LP2_SIGNIN_LIVE=1 (diagnostics): signed in to Xbox Live (2) instead of locally (1).
-    static const uint32_t s_state = std::getenv("LP2_SIGNIN_LIVE") ? 2 : 1;
+    // EL_SIGNIN_LIVE=1 (diagnostics): signed in to Xbox Live (2) instead of locally (1).
+    static const uint32_t s_state = std::getenv("EL_SIGNIN_LIVE") ? 2 : 1;
     Ret(ctx, Arg(ctx, 0) == 0 ? s_state : 0);
 }
 
@@ -250,7 +250,7 @@ GUEST_IMPORT(XamInputGetCapabilities)
 
 // The buttons the game last read from controller 0 (kernel/gpu.cpp: pause
 // menu quit). Keyboard keys are already mapped in.
-namespace lp2 { std::atomic<uint16_t> g_guestPadButtons{ 0 }; }
+namespace el { std::atomic<uint16_t> g_guestPadButtons{ 0 }; }
 
 
 // XamInputGetState(user, flags, X_INPUT_STATE*)
@@ -302,11 +302,11 @@ GUEST_IMPORT(XamInputGetKeystrokeEx) { Ret(ctx, ERROR_EMPTY); }
 
 static std::vector<std::weak_ptr<KNotifyListener>> s_listeners; // dispatcher lock
 
-void lp2::BroadcastNotification(uint32_t id, uint32_t param)
+void el::BroadcastNotification(uint32_t id, uint32_t param)
 {
     uint64_t bit = 1ull << ((id >> 25) & 0x3F);
-    // LP2_NO_UI_NOTIFY=1 (diagnostics): never tell the game a system screen opened or closed.
-    static const bool s_noUi = std::getenv("LP2_NO_UI_NOTIFY") != nullptr;
+    // EL_NO_UI_NOTIFY=1 (diagnostics): never tell the game a system screen opened or closed.
+    static const bool s_noUi = std::getenv("EL_NO_UI_NOTIFY") != nullptr;
     if (s_noUi && id == 0x09)
         return;
     {
@@ -326,30 +326,30 @@ GUEST_IMPORT(XamNotifyCreateListener)
     {
         std::lock_guard lock(DispatchLock());
         s_listeners.push_back(l);
-#if GAME_FR || GAME_JWSH || GAME_LP2
+#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_EL
         // The console's startup notifications, for the first listener that takes
         // system ones (as Xenia does): system UI on and off, sign-in changed and
         // input devices changed, each twice. Fracture's front end waits for the
         // sign-in one before it leaves its first screen.
         static bool s_startupSent = false;
-        // LP2_NO_STARTUP_NOTIFY=1 leaves them out (diagnostics).
-        if (!s_startupSent && (l->mask & 1) && !std::getenv("LP2_NO_STARTUP_NOTIFY"))
+        // EL_NO_STARTUP_NOTIFY=1 leaves them out (diagnostics).
+        if (!s_startupSent && (l->mask & 1) && !std::getenv("EL_NO_STARTUP_NOTIFY"))
         {
             s_startupSent = true;
             for (auto [id, param] : { std::pair{ 0x09u, 1u }, { 0x09u, 0u }, { 0x0Au, 1u }, { 0x0Au, 1u },
                                       { 0x12u, 0u }, { 0x12u, 0u }, { 0x13u, 0u }, { 0x13u, 0u } })
-                if (!(id == 0x09 && std::getenv("LP2_NO_UI_NOTIFY")))
+                if (!(id == 0x09 && std::getenv("EL_NO_UI_NOTIFY")))
                     l->queue.push_back({ id, param });
         }
 #endif
     }
-    // LP2_NOTIFY_AT="<seconds>:<id hex>:<param>,..." (diagnostics): broadcast
+    // EL_NOTIFY_AT="<seconds>:<id hex>:<param>,..." (diagnostics): broadcast
     // notifications at set times after the first listener appears.
     static bool s_scheduled = false;
     if (!s_scheduled)
     {
         s_scheduled = true;
-        if (const char* spec = std::getenv("LP2_NOTIFY_AT"))
+        if (const char* spec = std::getenv("EL_NOTIFY_AT"))
         {
             std::string all(spec);
             std::thread([all] {
@@ -363,7 +363,7 @@ GUEST_IMPORT(XamNotifyCreateListener)
                     if (at > done)
                         std::this_thread::sleep_for(std::chrono::milliseconds(int64_t((at - done) * 1000)));
                     done = std::max(done, at);
-                    Log("Notify (LP2_NOTIFY_AT): id 0x%X param %u", id, param);
+                    Log("Notify (EL_NOTIFY_AT): id 0x%X param %u", id, param);
                     BroadcastNotification(id, param);
                     p = e + 1;
                 }

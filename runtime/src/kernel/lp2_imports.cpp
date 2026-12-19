@@ -1,4 +1,4 @@
-// Imports first needed by Lost Planet 2 that have no better place.
+// Imports first needed by Eat Lead that have no better place.
 #include "kernel.h"
 #include "log.h"
 #include "memory.h"
@@ -6,7 +6,7 @@
 #include <mutex>
 #include <unordered_map>
 
-using namespace lp2;
+using namespace el;
 
 // KeInitializeDpc(KDPC*, routine, context), laid out as Xenia has it: type, list entry,
 // routine, context, two arguments. The title fills them in and never queues one.

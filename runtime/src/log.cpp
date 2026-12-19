@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <mutex>
 
-namespace lp2
+namespace el
 {
     static std::mutex s_logMutex;
     static FILE* s_logFile = nullptr;

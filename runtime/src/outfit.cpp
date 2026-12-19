@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace lp2::outfit
+namespace el::outfit
 {
     namespace
     {

@@ -11,7 +11,7 @@
 #include <cstring>
 #include <cstdio>
 
-namespace lp2
+namespace el
 {
     Memory g_mem;
 

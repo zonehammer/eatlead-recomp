@@ -46,10 +46,10 @@ namespace
 {
     enum class Art { Xbox, PlayStation, Keyboard };
 
-    // Decided as each texture loads; Lost Planet 2 loads them again when it changes (OnFrame).
+    // Decided as each texture loads; Eat Lead loads them again when it changes (OnFrame).
     Art WantedArt()
     {
-        switch (lp2::options::ButtonPrompts())
+        switch (el::options::ButtonPrompts())
         {
         case 1: return Art::Xbox;
         case 2: return Art::PlayStation;
@@ -57,11 +57,11 @@ namespace
         default:
         {
             bool any = false;
-            for (auto& name : lp2::ConnectedControllers())
+            for (auto& name : el::ConnectedControllers())
                 any |= !name.empty();
             if (!any)
                 return Art::Keyboard;
-            return lp2::PlayStationControllerConnected() ? Art::PlayStation : Art::Xbox;
+            return el::PlayStationControllerConnected() ? Art::PlayStation : Art::Xbox;
         }
         }
     }
@@ -69,11 +69,11 @@ namespace
     // The first key bound to a keybinds action ("" if none).
     std::string FirstKey(const char* action)
     {
-        for (int i = 0; i < lp2::keybinds::kActionCount; i++)
+        for (int i = 0; i < el::keybinds::kActionCount; i++)
         {
-            if (std::strcmp(action, lp2::keybinds::kActions[i].id))
+            if (std::strcmp(action, el::keybinds::kActions[i].id))
                 continue;
-            std::string keys = lp2::options::KeyBinding(i);
+            std::string keys = el::options::KeyBinding(i);
             std::string first = keys.substr(0, keys.find(','));
             size_t a = first.find_first_not_of(" \t"), z = first.find_last_not_of(" \t");
             first = a == std::string::npos ? std::string() : first.substr(a, z - a + 1);
@@ -84,9 +84,9 @@ namespace
 
     // What a pad button is bound to on the keyboard / mouse: a mouse button
     // (with mouse aim on) first, otherwise the first key. False if neither.
-    bool KeyboardLabel(lp2::prompt_art::Symbol sym, lp2::prompt_art::Label& label)
+    bool KeyboardLabel(el::prompt_art::Symbol sym, el::prompt_art::Label& label)
     {
-        using lp2::prompt_art::Symbol;
+        using el::prompt_art::Symbol;
         const char* pad = nullptr;
         switch (sym)
         {
@@ -107,32 +107,32 @@ namespace
         case Symbol::Left: pad = "DPAD_LEFT"; break;
         case Symbol::Right: pad = "DPAD_RIGHT"; break;
         case Symbol::LStick:   // moving: the movement keys
-            label.kind = lp2::prompt_art::Label::Kind::Text;
-            label.text = lp2::prompt_art::ShortKeyName(FirstKey("move_up")) + lp2::prompt_art::ShortKeyName(FirstKey("move_left")) +
-                         lp2::prompt_art::ShortKeyName(FirstKey("move_down")) + lp2::prompt_art::ShortKeyName(FirstKey("move_right"));
+            label.kind = el::prompt_art::Label::Kind::Text;
+            label.text = el::prompt_art::ShortKeyName(FirstKey("move_up")) + el::prompt_art::ShortKeyName(FirstKey("move_left")) +
+                         el::prompt_art::ShortKeyName(FirstKey("move_down")) + el::prompt_art::ShortKeyName(FirstKey("move_right"));
             if (label.text.size() > 4)
                 label.text = "MOVE";
             return true;
         case Symbol::RStick:   // looking: the mouse
-            if (!lp2::options::MouseAim())
+            if (!el::options::MouseAim())
                 return false;
-            label.kind = lp2::prompt_art::Label::Kind::Mouse;
+            label.kind = el::prompt_art::Label::Kind::Mouse;
             label.mouseButton = -1;
             return true;
         default: return false;
         }
-        if (lp2::options::MouseAim())
+        if (el::options::MouseAim())
             for (int b = 0; b < 5; b++)
-                if (lp2::options::MouseBinding(b) == (std::strncmp(pad, "DPAD_", 5) == 0 ? pad + 5 : pad))
+                if (el::options::MouseBinding(b) == (std::strncmp(pad, "DPAD_", 5) == 0 ? pad + 5 : pad))
                 {
                     if (b < 3)
                     {
-                        label.kind = lp2::prompt_art::Label::Kind::Mouse;
+                        label.kind = el::prompt_art::Label::Kind::Mouse;
                         label.mouseButton = b;
                     }
                     else
                     {
-                        label.kind = lp2::prompt_art::Label::Kind::Text;
+                        label.kind = el::prompt_art::Label::Kind::Text;
                         label.text = b == 3 ? "M4" : "M5";
                     }
                     return true;
@@ -143,8 +143,8 @@ namespace
         std::string first = FirstKey(id.c_str());
         if (first.empty())
             return false;
-        label.kind = lp2::prompt_art::Label::Kind::Text;
-        label.text = lp2::prompt_art::ShortKeyName(first);
+        label.kind = el::prompt_art::Label::Kind::Text;
+        label.text = el::prompt_art::ShortKeyName(first);
         return true;
     }
 
@@ -172,20 +172,20 @@ namespace
             return;
         std::string name(reinterpret_cast<const char*>(base + namePtr), strnlen(reinterpret_cast<const char*>(base + namePtr), 128));
         bool orb, flatten;
-        bool button = lp2::prompt_art::ForName(name, orb, flatten) != lp2::prompt_art::Symbol::None;
+        bool button = el::prompt_art::ForName(name, orb, flatten) != el::prompt_art::Symbol::None;
 
         std::lock_guard lock(s_lock);
-        // LP2_TEXTURE_LIST=1: every image this loader reads, once each, to
+        // EL_TEXTURE_LIST=1: every image this loader reads, once each, to
         // textures.txt (finding prompt images that aren't redrawn yet).
         {
             static std::unordered_map<std::string, int> s_names;
-            static FILE* s_list = (std::getenv("LP2_TEXTURE_LIST") || std::getenv("LP2_DUMP_HUD_IMAGES"))
+            static FILE* s_list = (std::getenv("EL_TEXTURE_LIST") || std::getenv("EL_DUMP_HUD_IMAGES"))
                                       ? std::fopen("textures.txt", "w")
                                       : nullptr;
             if (s_list && s_names.size() < 20000 && s_names.emplace(name, 1).second)
             {
-                // LP2_DUMP_HUD_IMAGES=<folder>: also the DDS files themselves.
-                static const char* s_dump = std::getenv("LP2_DUMP_HUD_IMAGES");
+                // EL_DUMP_HUD_IMAGES=<folder>: also the DDS files themselves.
+                static const char* s_dump = std::getenv("EL_DUMP_HUD_IMAGES");
                 if (s_dump && *s_dump)
                     if (FILE* f = std::fopen((std::string(s_dump) + "/" + name).c_str(), "wb"))
                     {
@@ -199,7 +199,7 @@ namespace
         if (s_logged < 6 || (button && s_logged < 12))
         {
             s_logged++;
-            lp2::Log("Prompts: image \"%s\" (%u bytes at %08X)%s", name.c_str(), size, data, button ? " - a button" : "");
+            el::Log("Prompts: image \"%s\" (%u bytes at %08X)%s", name.c_str(), size, data, button ? " - a button" : "");
         }
         if (!button)
             return;
@@ -211,12 +211,12 @@ namespace
         if (it != s_seen.end() && it->second == Hash(dds, 128))
             return;
         Art art = WantedArt();
-        lp2::prompt_art::Label label;
+        el::prompt_art::Label label;
         bool orbUnused, flattenUnused;
-        lp2::prompt_art::Symbol sym = lp2::prompt_art::ForName(name, orbUnused, flattenUnused);
+        el::prompt_art::Symbol sym = el::prompt_art::ForName(name, orbUnused, flattenUnused);
         if (art == Art::Keyboard && !KeyboardLabel(sym, label))
             art = Art::Xbox;   // not bound to anything: keep the pad button
-        if (art == Art::PlayStation && sym > lp2::prompt_art::Symbol::R2)
+        if (art == Art::PlayStation && sym > el::prompt_art::Symbol::R2)
             art = Art::Xbox;   // start, stick and d-pad icons have no PlayStation version
         if (art == Art::Xbox)
         {
@@ -224,15 +224,15 @@ namespace
             return;
         }
         if (data >= 0xA0000000u)
-            lp2::PrepareHostWrite(data, size);
-        if (!lp2::prompt_art::RedrawDds(name, dds, size, art == Art::Keyboard ? &label : nullptr))
+            el::PrepareHostWrite(data, size);
+        if (!el::prompt_art::RedrawDds(name, dds, size, art == Art::Keyboard ? &label : nullptr))
         {
-            lp2::Log("Prompts: \"%s\" isn't in a format the button art handles", name.c_str());
+            el::Log("Prompts: \"%s\" isn't in a format the button art handles", name.c_str());
             return;
         }
         s_seen[data] = Hash(dds, 128);
         if (++s_redrawn <= 3 || s_redrawn % 20 == 0)
-            lp2::Log("Prompts: \"%s\" redrawn with %s art (%d so far)", name.c_str(),
+            el::Log("Prompts: \"%s\" redrawn with %s art (%d so far)", name.c_str(),
                      art == Art::Keyboard ? "keyboard / mouse" : "PlayStation", s_redrawn);
     }
 }
@@ -260,19 +260,19 @@ namespace
     int s_worldRedrawn = 0;
 }
 
-namespace lp2::renderer
+namespace el::renderer
 {
     bool DecodePng(const std::vector<uint8_t>& png, int& w, int& h, std::vector<uint8_t>& rgba);   // xenia_bridge.cpp
 }
-namespace lp2::os
+namespace el::os
 {
     std::string ExeDir();
 }
-namespace lp2::prompts
+namespace el::prompts
 {
     // HD replacements for small DXT textures (the button icons): the base level
     // untiled and byte-swapped into blocks, hashed as the UI texture dump names
-    // it (LP2_DUMP_UI_TEXTURES), and looked up as hd_textures/<set>/<HASH>.png
+    // it (EL_DUMP_UI_TEXTURES), and looked up as hd_textures/<set>/<HASH>.png
     // next to the exe, where <set> follows the button prompt option. The PNG is
     // the texture at 2-8x its size; the renderer creates the host texture at
     // that size. overlay_<HASH>.png instead is drawn over the guest texture
@@ -346,7 +346,7 @@ namespace lp2::prompts
             HdImage img;
             std::ifstream f(path, std::ios::binary);
             std::vector<uint8_t> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            if (!lp2::renderer::DecodePng(png, img.w, img.h, img.rgba))
+            if (!el::renderer::DecodePng(png, img.w, img.h, img.rgba))
                 img = {};
             return img;
         }
@@ -427,7 +427,7 @@ namespace lp2::prompts
                 std::unordered_set<uint64_t> all;
                 std::error_code ec;
                 for (auto& e : std::filesystem::directory_iterator(
-                         std::filesystem::path(lp2::os::ExeDir()) / "hd_textures" / "playstation", ec))
+                         std::filesystem::path(el::os::ExeDir()) / "hd_textures" / "playstation", ec))
                 {
                     std::string stem = e.path().stem().string();
                     if (stem.size() >= 16)
@@ -460,16 +460,16 @@ namespace lp2::prompts
             if (!pad.empty() && pad[0] == '@')   // a fixed picture (the D-pad's disc)
                 return pad.substr(1);
             if (pad == "LOOK")   // the right stick: the mouse turns the camera
-                return lp2::options::MouseAim() ? "mouse_move" : "pad_LOOK";
+                return el::options::MouseAim() ? "mouse_move" : "pad_LOOK";
             const bool nav = pad.compare(0, 4, "NAV_") == 0;   // all four directions: only keys
             std::string id = nav ? "dpad_" + pad.substr(4) : pad;
             for (auto& c : id)
                 c = char(std::tolower(static_cast<unsigned char>(c)));
             std::string key = FirstKey(id.c_str());
             std::string mousePad = pad.compare(0, 5, "DPAD_") == 0 ? pad.substr(5) : pad;
-            if (lp2::options::MouseAim() && !nav)
+            if (el::options::MouseAim() && !nav)
                 for (int b = 0; b < 5; b++)   // (not every mouse has side buttons: the key first, then)
-                    if (lp2::options::MouseBinding(b) == mousePad && (b < 3 || key.empty()))
+                    if (el::options::MouseBinding(b) == mousePad && (b < 3 || key.empty()))
                         return "mouse_" + std::to_string(b);
             return key.empty() ? "pad_" + pad : "key_" + key;
         }
@@ -478,15 +478,15 @@ namespace lp2::prompts
         // button sits in each texture; the bound key's picture is drawn there.
         std::string KeyboardSignature()
         {
-            std::string sig = std::to_string(lp2::options::KeyBindingsVersion()) + (lp2::options::MouseAim() ? "m" : "-");
+            std::string sig = std::to_string(el::options::KeyBindingsVersion()) + (el::options::MouseAim() ? "m" : "-");
             for (int b = 0; b < 5; b++)
-                sig += "," + lp2::options::MouseBinding(b);
+                sig += "," + el::options::MouseBinding(b);
             return sig;
         }
 
         void BuildKeyboardSet(std::unordered_map<uint64_t, HdImage>& set)
         {
-            std::filesystem::path dir = std::filesystem::path(lp2::os::ExeDir()) / "hd_textures" / "keyboard";
+            std::filesystem::path dir = std::filesystem::path(el::os::ExeDir()) / "hd_textures" / "keyboard";
             std::ifstream layout(dir / "layout.txt");
             std::unordered_map<std::string, HdImage> pics;
             HdImage* cur = nullptr;
@@ -582,11 +582,11 @@ namespace lp2::prompts
             if (keyboard)
             {
                 BuildKeyboardSet(set);
-                lp2::Log("[hd] keyboard: %zu textures", set.size());
+                el::Log("[hd] keyboard: %zu textures", set.size());
                 return set;
             }
             std::error_code ec;
-            std::filesystem::path dir = std::filesystem::path(lp2::os::ExeDir()) / "hd_textures" / name;
+            std::filesystem::path dir = std::filesystem::path(el::os::ExeDir()) / "hd_textures" / name;
             for (auto& e : std::filesystem::directory_iterator(dir, ec))
             {
                 std::string stem = e.path().stem().string();
@@ -597,10 +597,10 @@ namespace lp2::prompts
                 std::vector<uint8_t> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
                 HdImage img;
                 img.overlay = stem.rfind("overlay_", 0) == 0;
-                if (hash && lp2::renderer::DecodePng(png, img.w, img.h, img.rgba))
+                if (hash && el::renderer::DecodePng(png, img.w, img.h, img.rgba))
                     set[hash] = std::move(img);
             }
-            lp2::Log("[hd] %s: %zu textures", name, set.size());
+            el::Log("[hd] %s: %zu textures", name, set.size());
             return set;
         }
     }
@@ -609,7 +609,7 @@ namespace lp2::prompts
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
 #if GAME_JWSH || GAME_LP2
-        static const bool s_off = std::getenv("LP2_NO_HD_TEXTURES") != nullptr;
+        static const bool s_off = std::getenv("EL_NO_HD_TEXTURES") != nullptr;
         if (s_off)
             return false;
         std::vector<uint8_t> lin;
@@ -691,7 +691,7 @@ namespace lp2::prompts
         } keep{ key, rgba };
         // Something else now at this address (or another set's size): the guest
         // texture itself, enlarged (bilinear). With an overlay, drawn over that.
-        using namespace lp2::prompt_art;
+        using namespace el::prompt_art;
         std::vector<Rgba> px(size_t(w) * h);
         if (format == 6)
             for (size_t i = 0; i < px.size(); i++)   // any order: only copied
@@ -762,10 +762,10 @@ namespace lp2::prompts
                           uint32_t endian, uint32_t pitch)
     {
 #if GAME_JWSH
-        // Finding the button icons: LP2_DUMP_UI_TEXTURES=<folder> writes each
+        // Finding the button icons: EL_DUMP_UI_TEXTURES=<folder> writes each
         // small DXT1 / DXT5 texture a draw reads, once, as a .tga named by its
         // address, size and a hash of its blocks.
-        static const char* s_dumpDir = std::getenv("LP2_DUMP_UI_TEXTURES");
+        static const char* s_dumpDir = std::getenv("EL_DUMP_UI_TEXTURES");
         if (s_dumpDir && tiled && w <= 512 && h <= 512 && format == 6)
         {
             // k_8_8_8_8: untile and swap to bytes A R G B (big-endian order).
@@ -806,7 +806,7 @@ namespace lp2::prompts
         }
         if (s_dumpDir && tiled && w <= 512 && h <= 512 && w % 4 == 0 && h % 4 == 0 && (format == 18 || format == 20))
         {
-            using namespace lp2::prompt_art;
+            using namespace el::prompt_art;
             unsigned bpbLog2 = format == 18 ? 3 : 4;
             uint32_t bs = 1u << bpbLog2, bw = w / 4, bh = h / 4;
             std::vector<uint8_t> lin(size_t(bw) * bh * bs);
@@ -859,9 +859,9 @@ namespace lp2::prompts
 #if !GAME_WET
         return;   // WET's in-world button discs; Conan's come from the HUD sheets
 #endif
-        using namespace lp2::prompt_art;
+        using namespace el::prompt_art;
         constexpr uint32_t kDxt1 = 18;
-        if (format != kDxt1 || w != 64 || h != 64 || !tiled || endian != 1 || lp2::options::ButtonPrompts() == 1)
+        if (format != kDxt1 || w != 64 || h != 64 || !tiled || endian != 1 || el::options::ButtonPrompts() == 1)
             return;
         // Untile and byte-swap the 16x16 blocks.
         constexpr uint32_t kBlocks = 16;
@@ -892,13 +892,13 @@ namespace lp2::prompts
         std::lock_guard lock(s_worldLock);
         if (art == Art::Xbox)
         {
-            lp2::Log("Prompts: in-world %s button at %08X (left as it is)", pad, phys);
+            el::Log("Prompts: in-world %s button at %08X (left as it is)", pad, phys);
             return;
         }
         RedrawWorldOrb(px.data(), 64, 64, cx, cy, radius, sym, art == Art::Keyboard ? &label : nullptr);
         EncodeDxt1(px.data(), 64, 64, linear.data());
         // The GPU emulation's copy of the old texture goes (the write-watch).
-        lp2::PrepareHostWrite(0xA0000000u + phys, pitch * 32 * 8);
+        el::PrepareHostWrite(0xA0000000u + phys, pitch * 32 * 8);
         for (uint32_t y = 0; y < kBlocks; y++)
             for (uint32_t x = 0; x < kBlocks; x++)
             {
@@ -911,14 +911,14 @@ namespace lp2::prompts
                 }
             }
         ++s_worldRedrawn;
-        lp2::Log("Prompts: in-world %s button at %08X redrawn with %s art (%d so far)", pad, phys,
+        el::Log("Prompts: in-world %s button at %08X redrawn with %s art (%d so far)", pad, phys,
                  art == Art::Keyboard ? "keyboard / mouse" : "PlayStation", s_worldRedrawn);
     }
 }
 
 #if GAME_LP2
-namespace lp2::renderer { void RecheckTextures(); }
-namespace lp2::prompts
+namespace el::renderer { void RecheckTextures(); }
+namespace el::prompts
 {
     // Each frame (VdSwap): twice a second, whether the icons should change - the
     // option, the controller plugged in or a key binding. They change at once.
@@ -931,9 +931,9 @@ namespace lp2::prompts
         std::string set = HdSetName(), now = set == "keyboard" ? set + KeyboardSignature() : set;
         if (was == now)
             return;
-        lp2::Log("Prompts: %s button icons", set.c_str());
+        el::Log("Prompts: %s button icons", set.c_str());
         if (!was.empty())
-            lp2::renderer::RecheckTextures();
+            el::renderer::RecheckTextures();
         was = now;
     }
 }
@@ -944,7 +944,7 @@ namespace lp2::prompts
 extern "C" void __imp__sub_82B9AC80(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82B9AC80)
 {
-    if (ctx.r3.u32 && lp2::options::ButtonPrompts() != 1)
+    if (ctx.r3.u32 && el::options::ButtonPrompts() != 1)
         Redraw(base, ctx.r3.u32);
     __imp__sub_82B9AC80(ctx, base);
 }
@@ -959,7 +959,7 @@ PPC_FUNC(sub_82B9AC80)
 // the Xbox sheet with the bound keys drawn in (prompt_art_ps.h), written to
 // game\hdd\cache\prompts. The controls screen stays the Xbox one for the
 // keyboard. The game loads them once, at startup.
-namespace lp2::prompts
+namespace el::prompts
 {
     namespace
     {
@@ -996,7 +996,7 @@ namespace lp2::prompts
         {
             if (!fs::exists(psPath, ec))
                 return host;
-            lp2::Log("Prompts: %s -> PlayStation art (%s)", name.c_str(), psPath.filename().string().c_str());
+            el::Log("Prompts: %s -> PlayStation art (%s)", name.c_str(), psPath.filename().string().c_str());
             return psPath;
         }
 
@@ -1054,10 +1054,10 @@ namespace lp2::prompts
         file.write(reinterpret_cast<const char*>(dds.data()), std::streamsize(dds.size()));
         if (!file)
         {
-            lp2::Log("Prompts: couldn't write %s", out.string().c_str());
+            el::Log("Prompts: couldn't write %s", out.string().c_str());
             return host;
         }
-        lp2::Log("Prompts: %s -> %s art, %d of %zu icons", name.c_str(),
+        el::Log("Prompts: %s -> %s art, %d of %zu icons", name.c_str(),
                  art == Art::PlayStation ? "PlayStation" : "keyboard / mouse", done, total);
         return out;
     }
@@ -1065,14 +1065,14 @@ namespace lp2::prompts
 
 // For other games' prompt code (ds_keyprompts.cpp): the art wanted (0 Xbox, 1
 // PlayStation, 2 keyboard / mouse) and what a pad button is bound to.
-namespace lp2::prompts
+namespace el::prompts
 {
     int WantedArtIndex()
     {
         Art a = WantedArt();
         return a == Art::Xbox ? 0 : a == Art::PlayStation ? 1 : 2;
     }
-    bool KeyboardLabelFor(lp2::prompt_art::Symbol sym, lp2::prompt_art::Label& label)
+    bool KeyboardLabelFor(el::prompt_art::Symbol sym, el::prompt_art::Label& label)
     {
         return KeyboardLabel(sym, label);
     }
@@ -1094,8 +1094,8 @@ namespace lp2::prompts
 #include "gpu/renderer.h"
 namespace
 {
-    using lp2::prompt_art::Rgba;
-    using lp2::prompt_art::Symbol;
+    using el::prompt_art::Rgba;
+    using el::prompt_art::Symbol;
 
     enum class FrKind { Face, Label };
     struct FrIcon
@@ -1169,7 +1169,7 @@ namespace
 
     void FrStore(uint32_t phys, uint8_t* tiled, uint32_t pitch, uint32_t bw, uint32_t bh, const std::vector<uint8_t>& lin)
     {
-        lp2::PrepareHostWrite(0xA0000000u + phys, pitch * ((bh + 31) & ~31u) * 16);
+        el::PrepareHostWrite(0xA0000000u + phys, pitch * ((bh + 31) & ~31u) * 16);
         for (uint32_t y = 0; y < bh; y++)
             for (uint32_t x = 0; x < bw; x++)
             {
@@ -1184,12 +1184,12 @@ namespace
     }
 }
 
-namespace lp2::prompts
+namespace el::prompts
 {
     void FrTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                        uint32_t endian, uint32_t pitch)
     {
-        using namespace lp2::prompt_art;
+        using namespace el::prompt_art;
         constexpr uint32_t kDxt5 = 20;
         if (format != kDxt5 || !tiled || endian != 1 || w != h || (w != 32 && w != 40 && w != 48))
             return;
@@ -1215,7 +1215,7 @@ namespace lp2::prompts
             {
                 std::vector<Rgba> px(w * h);
                 DecodeDxt5(lin.data(), int(w), int(h), px.data());
-                icon.sym = lp2::prompt_art::FaceByColour(px.data(), int(w), int(h));
+                icon.sym = el::prompt_art::FaceByColour(px.data(), int(w), int(h));
                 icon.kind = FrKind::Face;
             }
             if (icon.sym == Symbol::None)
@@ -1249,11 +1249,11 @@ namespace lp2::prompts
                 {
                     label.kind = Label::Kind::Text;
                     label.text = name;
-                    redrawn = lp2::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                    redrawn = el::prompt_art::Relabel(px.data(), int(w), int(h), label);
                 }
             }
             else if (haveKey)
-                redrawn = lp2::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                redrawn = el::prompt_art::Relabel(px.data(), int(w), int(h), label);
             if (redrawn)
                 EncodeDxt5(px.data(), int(w), int(h), out.data());
         }
@@ -1263,7 +1263,7 @@ namespace lp2::prompts
         icon.written = outHash;
         icon.art = art;
         static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
-        lp2::Log("Prompts: %ux%u button icon at %08X (%d) %s", w, h, phys, int(icon.sym),
+        el::Log("Prompts: %ux%u button icon at %08X (%d) %s", w, h, phys, int(icon.sym),
                 redrawn ? (std::string("redrawn with ") + kArt[art] + " art").c_str()
                         : want == Art::Xbox ? "Xbox art" : "left as it is (nothing to draw for it)");
     }
@@ -1279,8 +1279,8 @@ namespace lp2::prompts
         if (was != art && was != -1)
         {
             static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
-            lp2::Log("Prompts: %s button art from now on", kArt[art]);
-            lp2::renderer::RecheckTextures();
+            el::Log("Prompts: %s button art from now on", kArt[art]);
+            el::renderer::RecheckTextures();
         }
     }
 }

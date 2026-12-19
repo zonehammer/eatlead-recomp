@@ -8,7 +8,7 @@
 #include <image.h>
 #include <xex.h>
 
-namespace lp2
+namespace el
 {
     ModuleInfo g_module;
 
@@ -205,9 +205,9 @@ namespace lp2
             xexPath.filename().string().c_str(), g_module.titleId, g_module.version, g_module.discNumber,
             g_module.discCount, g_module.imageBase, g_module.imageSize, g_module.entryPoint, mapped,
             g_module.imports.size(), g_module.stackSize);
-        // LP2_DUMP_IMAGE=<file>: the loaded image, for looking up strings and data
+        // EL_DUMP_IMAGE=<file>: the loaded image, for looking up strings and data
         // at guest addresses while debugging.
-        if (const char* dump = std::getenv("LP2_DUMP_IMAGE"))
+        if (const char* dump = std::getenv("EL_DUMP_IMAGE"))
             if (FILE* f = std::fopen(dump, "wb"))
             {
                 std::fwrite(HostPtr(g_module.imageBase), 1, g_module.imageSize, f);

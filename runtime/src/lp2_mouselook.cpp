@@ -1,4 +1,4 @@
-// Native mouse look for Lost Planet 2: the mouse turns the play camera by an
+// Native mouse look for Eat Lead: the mouse turns the play camera by an
 // angle (one mouse count is always the same angle: no stick dead zone, ramp-up
 // or turn speed limit). Where this doesn't run (menus, scenes, the modes below)
 // the mouse goes back to the right stick after 300 ms (input.cpp NativeLookActive).
@@ -15,7 +15,7 @@
 // Mode 11 (mounted guns) keeps an angle in degrees with its own limits; the same
 // rates go in. Mode 12 works its own rates out after this, so it keeps the stick.
 //
-// LP2_NO_NATIVE_LOOK=1 turns it off. LP2_MOUSE_TRACE=1 logs the camera.
+// EL_NO_NATIVE_LOOK=1 turns it off. EL_MOUSE_TRACE=1 logs the camera.
 #include "game.h"
 
 #if GAME_LP2
@@ -34,17 +34,17 @@
 
 namespace
 {
-    // LP2_MOUSE_TRACE=1: the camera's points, to measure how far it turned.
+    // EL_MOUSE_TRACE=1: the camera's points, to measure how far it turned.
     void Trace(uint32_t camera, double right, double up)
     {
-        static const bool s_on = std::getenv("LP2_MOUSE_TRACE") != nullptr;
+        static const bool s_on = std::getenv("EL_MOUSE_TRACE") != nullptr;
         if (!s_on)
             return;
         static int s_calls = 0, s_after = 0;
         s_after = right != 0 || up != 0 ? 6 : s_after - 1;
         if (++s_calls % 30 && s_after <= 0)
             return;
-        uint8_t* base = lp2::g_mem.base;
+        uint8_t* base = el::g_mem.base;
         char text[512];
         int n = 0;
         for (uint32_t at : { 176u, 192u, 208u, 224u, 240u, 256u })
@@ -57,36 +57,36 @@ namespace
             }
             n += std::snprintf(text + n, sizeof(text) - n, " %u(%.2f %.2f %.2f)", at, v[0], v[1], v[2]);
         }
-        lp2::Log("Mouse trace: turn %.2f %.2f%s", right * 57.2958, up * 57.2958, text);
+        el::Log("Mouse trace: turn %.2f %.2f%s", right * 57.2958, up * 57.2958, text);
     }
 }
 
-void Lp2MouseLook(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28, PPCRegister& f0, PPCRegister& f28,
+void ElMouseLook(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28, PPCRegister& f0, PPCRegister& f28,
                   PPCRegister& f31)
 {
-    static const bool s_off = std::getenv("LP2_NO_NATIVE_LOOK") != nullptr;
+    static const bool s_off = std::getenv("EL_NO_NATIVE_LOOK") != nullptr;
     constexpr uint32_t kOwnRates = 12;
-    if (s_off || !lp2::options::MouseAim() || !lp2::options::MouseNative() || r10.u32 == kOwnRates)
+    if (s_off || !el::options::MouseAim() || !el::options::MouseNative() || r10.u32 == kOwnRates)
         return;
     double dx, dy;
-    if (!lp2::TakeLookDelta(dx, dy) || (dx == 0 && dy == 0))
+    if (!el::TakeLookDelta(dx, dy) || (dx == 0 && dy == 0))
     {
         Trace(r28.u32, 0, 0);
         return;
     }
-    uint8_t* base = lp2::g_mem.base;
+    uint8_t* base = el::g_mem.base;
     uint32_t bits = PPC_LOAD_U32(r11.u32 + 112);
     float frame;
     std::memcpy(&frame, &bits, 4);
     if (!(frame > 0.001f) || !std::isfinite(frame))   // the game is paused
         return;
     // Sensitivity 50 (the default) = 0.066 degrees a count, as in our other games.
-    double perCount = 0.066 * lp2::options::MouseSensitivity() / 50.0 * 3.14159265358979 / 180.0;
+    double perCount = 0.066 * el::options::MouseSensitivity() / 50.0 * 3.14159265358979 / 180.0;
     double zoom = std::isfinite(f28.f64) ? std::clamp(f28.f64, 0.05, 1.0) : 1.0;
     constexpr double kMax = 1.2;   // radians in one frame (a stall, a jump of the cursor)
     double right = std::clamp(dx * perCount * zoom, -kMax, kMax);
     double up = std::clamp(-dy * perCount * zoom, -kMax, kMax);
-    if (lp2::options::MouseInvertY())
+    if (el::options::MouseInvertY())
         up = -up;
     Trace(r28.u32, right, up);
     f0.f64 = double(float(f0.f64 + right / frame));
@@ -95,7 +95,7 @@ void Lp2MouseLook(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28, PPCRegis
     static std::atomic<uint32_t> s_modes{ 0 };
     uint32_t bit = 1u << (r10.u32 & 31);
     if (!(s_modes.fetch_or(bit) & bit))
-        lp2::Log("Mouse: turns the camera itself (camera %08X, mode %u, frame %.3f, zoom x%.2f, sensitivity %d)",
-                 r28.u32, r10.u32, frame, zoom, lp2::options::MouseSensitivity());
+        el::Log("Mouse: turns the camera itself (camera %08X, mode %u, frame %.3f, zoom x%.2f, sensitivity %d)",
+                 r28.u32, r10.u32, frame, zoom, el::options::MouseSensitivity());
 }
 #endif

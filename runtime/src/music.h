@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace lp2::music
+namespace el::music
 {
     // Starts the player thread (main.cpp); does nothing if the mode is off.
     void Start();

@@ -12,7 +12,7 @@
 // while this one doesn't. (The bindings' m_isNewOnOnly-style trigger flags all
 // load as false here.) So the handler runs only on the frame the pause action
 // goes from up to down - the game's own binding (Start, or its keyboard key).
-// LP2_ALLOW_AUTO_PAUSE=1 lets every call through (diagnostics).
+// EL_ALLOW_AUTO_PAUSE=1 lets every call through (diagnostics).
 #include "game.h"
 
 #if GAME_FR
@@ -35,26 +35,26 @@ static bool PauseActionNewlyPressed(PPCContext& ctx)
     uint32_t wp = ctx.r4.u32;
     if (!wp)
         return false;
-    uint32_t px = lp2::Ld32(wp);
+    uint32_t px = el::Ld32(wp);
     if (!px)
         return false;
-    uint32_t inner = lp2::Ld32(px + 12);
+    uint32_t inner = el::Ld32(px + 12);
     if (!inner)
         return false;
     uint32_t data = inner - 8;
-    auto f = [](uint32_t a) { uint32_t v = lp2::Ld32(a); float x; std::memcpy(&x, &v, 4); return x; };
+    auto f = [](uint32_t a) { uint32_t v = el::Ld32(a); float x; std::memcpy(&x, &v, 4); return x; };
     return f(data + 12) >= 0.5f && f(data + 16) < 0.5f;
 }
 
 extern "C" void __imp__sub_82E33E78(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82E33E78)
 {
-    static const bool allowAll = std::getenv("LP2_ALLOW_AUTO_PAUSE") != nullptr;
+    static const bool allowAll = std::getenv("EL_ALLOW_AUTO_PAUSE") != nullptr;
     if (allowAll || PauseActionNewlyPressed(ctx))
     {
         static int opened = 0;
         if (opened++ < 100)
-            lp2::Log("Pause menu: opened (%s)", allowAll ? "LP2_ALLOW_AUTO_PAUSE" : "pause pressed");
+            el::Log("Pause menu: opened (%s)", allowAll ? "EL_ALLOW_AUTO_PAUSE" : "pause pressed");
         __imp__sub_82E33E78(ctx, base);
         return;
     }
@@ -62,14 +62,14 @@ PPC_FUNC(sub_82E33E78)
     // log shows play running (calls) or paused (none).
     static uint64_t windowStart = 0, calls = 0;
     static int reports = 0;
-    uint64_t now = lp2::os::MonotonicNs();
+    uint64_t now = el::os::MonotonicNs();
     if (!windowStart)
         windowStart = now;
     calls++;
     if (now - windowStart >= 10000000000ull)
     {
         if (reports++ < 60)
-            lp2::Log("Pause menu: %llu calls without a press in the last 10 s, ignored", (unsigned long long)calls);
+            el::Log("Pause menu: %llu calls without a press in the last 10 s, ignored", (unsigned long long)calls);
         calls = 0;
         windowStart = now;
     }
@@ -90,56 +90,56 @@ PPC_FUNC(sub_82E33E78)
 
 static std::string GuestString(uint32_t s)   // MSVC std::string: buffer/pointer +4, size +20, capacity +24
 {
-    uint32_t size = lp2::Ld32(s + 20), cap = lp2::Ld32(s + 24);
+    uint32_t size = el::Ld32(s + 20), cap = el::Ld32(s + 24);
     if (size > 256)
         return {};
-    uint32_t p = cap >= 16 ? lp2::Ld32(s + 4) : s + 4;
+    uint32_t p = cap >= 16 ? el::Ld32(s + 4) : s + 4;
     std::string out(size, '\0');
     for (uint32_t i = 0; i < size; i++)
-        out[i] = char(lp2::Ld8(p + i));
+        out[i] = char(el::Ld8(p + i));
     return out;
 }
 
 extern "C" void __imp__sub_827677C8(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_827677C8)
 {
-    static const bool logNames = std::getenv("LP2_LOG_BINDINGS") != nullptr;
+    static const bool logNames = std::getenv("EL_LOG_BINDINGS") != nullptr;
     if (logNames)
     {
         static std::mutex lock;
         static std::set<std::string> seen;
-        uint32_t map = ctx.r3.u32, b = lp2::Ld32(map + 32), e = lp2::Ld32(map + 36);
+        uint32_t map = ctx.r3.u32, b = el::Ld32(map + 32), e = el::Ld32(map + 36);
         if (b && e > b && (e - b) % 168 == 0 && (e - b) / 168 < 512)
             for (uint32_t x = b; x < e; x += 168)
             {
                 std::string key = GuestString(x + 8) + " | " + GuestString(x + 36);
                 std::lock_guard l(lock);
                 if (seen.insert(key).second)
-                    lp2::Log("Binding: %s | map %s | flags %02X%02X%02X%02X", key.c_str(), GuestString(map + 4).c_str(),
-                            lp2::Ld8(x + 132), lp2::Ld8(x + 133), lp2::Ld8(x + 134), lp2::Ld8(x + 135));
+                    el::Log("Binding: %s | map %s | flags %02X%02X%02X%02X", key.c_str(), GuestString(map + 4).c_str(),
+                            el::Ld8(x + 132), el::Ld8(x + 133), el::Ld8(x + 134), el::Ld8(x + 135));
             }
     }
     // Give bindings whose flags all loaded false the trigger their action names
     // mean: Start.../one-shot actions on press, Stop... on release, the scoreboard
     // while held; the movement and look axes stay unflagged (they read the value
-    // each frame). LP2_KEEP_BINDING_FLAGS=1 leaves them as loaded.
-    static const bool keep = std::getenv("LP2_KEEP_BINDING_FLAGS") != nullptr;
+    // each frame). EL_KEEP_BINDING_FLAGS=1 leaves them as loaded.
+    static const bool keep = std::getenv("EL_KEEP_BINDING_FLAGS") != nullptr;
     if (!keep)
     {
-        uint32_t map = ctx.r3.u32, b = lp2::Ld32(map + 32), e = lp2::Ld32(map + 36);
+        uint32_t map = ctx.r3.u32, b = el::Ld32(map + 32), e = el::Ld32(map + 36);
         if (b && e > b && (e - b) % 168 == 0 && (e - b) / 168 < 512)
             for (uint32_t x = b; x < e; x += 168)
             {
-                if (lp2::Ld32(x + 132) != 0)
+                if (el::Ld32(x + 132) != 0)
                     continue;   // set already (by us, or by the data)
                 std::string a = GuestString(x + 36);
                 auto starts = [&](const char* p) { return a.rfind(p, 0) == 0; };
                 int flag = -1;
                 // Crouch: the game tells hold from toggle mode itself, from the
                 // button's raw state (on while held, off on release) - left as it
-                // is, like the sticks. LP2_CROUCH_FLAG=132/133/134 to try another.
+                // is, like the sticks. EL_CROUCH_FLAG=132/133/134 to try another.
                 static const int crouchFlag = [] {
-                    const char* v = std::getenv("LP2_CROUCH_FLAG");
+                    const char* v = std::getenv("EL_CROUCH_FLAG");
                     return v ? std::atoi(v) : -1;
                 }();
                 if (a == "Crouch")
@@ -156,9 +156,9 @@ PPC_FUNC(sub_827677C8)
                 {
                     // Start* (fire, aim, sprint, grenade, use): every frame while
                     // the button is held, so holding works; Stop* ends it on
-                    // release. LP2_START_FLAG=132 (press only) / 0 (raw) to compare.
+                    // release. EL_START_FLAG=132 (press only) / 0 (raw) to compare.
                     static const int startFlag = [] {
-                        const char* v = std::getenv("LP2_START_FLAG");
+                        const char* v = std::getenv("EL_START_FLAG");
                         return v ? std::atoi(v) : 134;
                     }();
                     flag = startFlag;
@@ -168,10 +168,10 @@ PPC_FUNC(sub_827677C8)
                     flag = 132;   // m_isNewOnOnly: on press
                 if (flag < 132 || flag > 135)
                     continue;
-                lp2::St8(x + flag, 1);
+                el::St8(x + flag, 1);
                 static int logged = 0;
                 if (logged++ < 64)
-                    lp2::Log("Binding %s: %s", a.c_str(),
+                    el::Log("Binding %s: %s", a.c_str(),
                             flag == 132 ? "on press" : flag == 133 ? "on release" : flag == 134 ? "while held" : "while released");
             }
     }
@@ -188,7 +188,7 @@ namespace
 {
     float LdF(uint32_t a)
     {
-        uint32_t v = lp2::Ld32(a);
+        uint32_t v = el::Ld32(a);
         float f;
         std::memcpy(&f, &v, 4);
         return f;
@@ -202,21 +202,21 @@ PPC_FUNC(sub_8235C0F0)
     // After death the game fades out (0.67 s), respawns the player, and never
     // starts the fade-in, so the screen stays black over a running game (fade
     // logs, 2026-12-04). A fade-out that has sat finished for this long is
-    // turned into a fade-in from the same colour. LP2_FADE_LIFT_SECONDS
+    // turned into a fade-in from the same colour. EL_FADE_LIFT_SECONDS
     // (default 2; 0 = off).
     static const float lift = [] {
-        const char* v = std::getenv("LP2_FADE_LIFT_SECONDS");
+        const char* v = std::getenv("EL_FADE_LIFT_SECONDS");
         return v ? float(std::atof(v)) : 2.0f;
     }();
-    if (s && lift > 0 && lp2::Ld8(s + 152))
+    if (s && lift > 0 && el::Ld8(s + 152))
     {
         float elapsed = LdF(s + 148), duration = LdF(s + 144);
         if (elapsed > duration + lift)
         {
-            lp2::St8(s + 152, 0);   // fade in
+            el::St8(s + 152, 0);   // fade in
             uint32_t zero = 0;
-            std::memcpy(lp2::HostPtr(s + 148), &zero, 4);   // elapsed = 0
-            lp2::Log("Fade: fade-out %08X had been black for %.1f s - fading back in (the game didn't)", s - 68,
+            std::memcpy(el::HostPtr(s + 148), &zero, 4);   // elapsed = 0
+            el::Log("Fade: fade-out %08X had been black for %.1f s - fading back in (the game didn't)", s - 68,
                     elapsed - duration);
         }
     }

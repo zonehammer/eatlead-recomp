@@ -22,7 +22,7 @@
 #include "xenia/apu/xaudio2/xaudio2_audio_driver.h"
 #endif
 
-namespace lp2::apu
+namespace el::apu
 {
     namespace
     {
@@ -58,16 +58,16 @@ namespace lp2::apu
     {
         if (!s_memory)
             s_memory = std::make_unique<xe::Memory>(membase, physicalView);
-        xe::apu::lp2_xma_gain = [](uint32_t phys) { return music::GameMusicGain(phys); };
+        xe::apu::el_xma_gain = [](uint32_t phys) { return music::GameMusicGain(phys); };
         s_contexts.resize(count);
         for (uint32_t i = 0; i < count; i++)
         {
-            // Xenia Canary's current ("new") XMA decoder; LP2_XMA_DECODER=old
+            // Xenia Canary's current ("new") XMA decoder; EL_XMA_DECODER=old
             // uses mainline Xenia's (the one up to 0.1.3) instead.
             static const bool old = [] {
-                const char* v = std::getenv("LP2_XMA_DECODER");
+                const char* v = std::getenv("EL_XMA_DECODER");
                 bool o = v && std::string(v) == "old";
-                renderer_host::Log(o ? "XMA: mainline Xenia's decoder (LP2_XMA_DECODER=old)"
+                renderer_host::Log(o ? "XMA: mainline Xenia's decoder (EL_XMA_DECODER=old)"
                                      : "XMA: Xenia Canary's decoder");
                 return o;
             }();

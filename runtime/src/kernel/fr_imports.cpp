@@ -11,7 +11,7 @@
 #include <thread>
 #include <unordered_map>
 
-using namespace lp2;
+using namespace el;
 
 // ---------------------------------------------------------------------------
 // InterlockedFlushSList(SLIST_HEADER*): empties the list, returns its old

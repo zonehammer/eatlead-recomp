@@ -5,7 +5,7 @@
 #include <mutex>
 #include <unordered_map>
 
-using namespace lp2;
+using namespace el;
 
 namespace
 {
@@ -69,7 +69,7 @@ GUEST_IMPORT(NtAllocateVirtualMemory)
             uint64_t end = (uint64_t(want) + size + page - 1) & ~uint64_t(page - 1);
             if (end > uint64_t(b) + s)
                 end = uint64_t(b) + s;
-            if (std::getenv("LP2_TRACE_VM"))
+            if (std::getenv("EL_TRACE_VM"))
                 Log("NtAllocateVirtualMemory(commit %08X, size %X, type %X) inside %08X+%X -> %08X+%X lr=%08X", want, size,
                     type, b, s, start, uint32_t(end - start), uint32_t(ctx.lr));
             St32(basePtr, start);
@@ -85,7 +85,7 @@ GUEST_IMPORT(NtAllocateVirtualMemory)
         }
         St32(basePtr, aligned);
         heap->Query(aligned, nullptr, &size);
-        if (std::getenv("LP2_TRACE_VM"))
+        if (std::getenv("EL_TRACE_VM"))
             Log("NtAllocateVirtualMemory(fixed %08X, size %X, type %X) -> %08X size %X", want, Ld32(sizePtr), type, aligned, size);
         St32(sizePtr, size);
         std::lock_guard lock(s_protLock);
@@ -93,7 +93,7 @@ GUEST_IMPORT(NtAllocateVirtualMemory)
         return Ret(ctx, STATUS_SUCCESS);
     }
 
-    if (std::getenv("LP2_TRACE_VM"))
+    if (std::getenv("EL_TRACE_VM"))
         Log("NtAllocateVirtualMemory(want %08X, size %X, type %X, protect %X) lr=%08X", want, size, type, protect, uint32_t(ctx.lr));
     RangeAllocator& heap = (type & MEM_LARGE_PAGES) ? g_mem.virt64k : g_mem.virt4k;
     uint32_t addr = heap.Alloc(size);
@@ -108,7 +108,7 @@ GUEST_IMPORT(NtAllocateVirtualMemory)
     QueryAny(addr, &addr, &actual);
     St32(basePtr, addr);
     St32(sizePtr, actual);
-    if (std::getenv("LP2_TRACE_VM"))
+    if (std::getenv("EL_TRACE_VM"))
         Log("  -> %08X size %X", addr, actual);
     {
         std::lock_guard lock(s_protLock);
@@ -122,7 +122,7 @@ GUEST_IMPORT(NtFreeVirtualMemory)
 {
     uint32_t basePtr = Arg(ctx, 0), sizePtr = Arg(ctx, 1), type = Arg(ctx, 2);
     uint32_t addr = Ld32(basePtr);
-    if (std::getenv("LP2_TRACE_VM"))
+    if (std::getenv("EL_TRACE_VM"))
         Log("NtFreeVirtualMemory(%08X, size %X, type %X) lr=%08X", addr, Ld32(sizePtr), type, uint32_t(ctx.lr));
     if (type & MEM_DECOMMIT)
     {

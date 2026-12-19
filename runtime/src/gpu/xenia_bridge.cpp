@@ -8,7 +8,7 @@
 // The renderer reads and writes physical memory through its own mapping, which is
 // never protected. Pages it caches are write-watched in the title's views: the
 // first CPU write invalidates the GPU copy (Xenia's scheme, see xe::Memory).
-#include "lp2_version.h"
+#include "el_version.h"
 #include "gpu/renderer.h"
 #include "game.h"
 #include "options.h"
@@ -63,11 +63,11 @@
 #include "xenia/gpu/register_file.h"
 #include "xenia/gpu/registers.h"
 #include "xenia/gpu/vulkan/vulkan_graphics_system.h"
-#if LP2_HAVE_D3D12
+#if EL_HAVE_D3D12
 #include "xenia/gpu/d3d12/d3d12_graphics_system.h"
 #include "xenia/gpu/d3d12/pipeline_cache.h"
-#include "xenia/gpu/d3d12/lp2_colour.h"
-#include "xenia/gpu/d3d12/lp2_readback.h"
+#include "xenia/gpu/d3d12/el_colour.h"
+#include "xenia/gpu/d3d12/el_readback.h"
 #endif
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/memory.h"
@@ -91,7 +91,7 @@ DECLARE_int32(log_level);
 DECLARE_bool(gpu_allow_invalid_fetch_constants);
 DECLARE_int32(draw_resolution_scale_x);
 DECLARE_int32(draw_resolution_scale_y);
-#if LP2_HAVE_D3D12
+#if EL_HAVE_D3D12
 DECLARE_bool(d3d12_allow_variable_refresh_rate_and_tearing);
 DECLARE_string(render_target_path_d3d12);
 #endif
@@ -145,12 +145,12 @@ namespace
         first = std::max<uint64_t>(first, physStart & ~(kMaxExcess - 1));
         last = std::min<uint64_t>(last, reqLast | (kMaxExcess - 1));
         if (first < physStart || last > reqLast)
-            lp2::renderer_host::UnwatchPhysical(uint32_t(first), uint32_t(last - first + 1));
+            el::renderer_host::UnwatchPhysical(uint32_t(first), uint32_t(last - first + 1));
     }
 }
 
 #if GAME_DS
-namespace lp2::gamesettings
+namespace el::gamesettings
 {
     int SwitchCount();
     const char* SwitchLabel(int i);
@@ -188,7 +188,7 @@ namespace xe
         if (enable_invalidation_notifications)
         {
             std::lock_guard lock(s_watchLock);   // see OnPhysicalWrite
-            lp2::renderer_host::WatchPhysical(physical_address, length);
+            el::renderer_host::WatchPhysical(physical_address, length);
         }
     }
 
@@ -197,7 +197,7 @@ namespace xe
     {
         std::string text = "Xenia GPU: ";
         text.append(message);
-        lp2::renderer_host::Log(text.c_str());
+        el::renderer_host::Log(text.c_str());
     }
     void LaunchWebBrowser(const std::string_view) {}
     void LaunchFileExplorer(const std::filesystem::path&) {}
@@ -207,7 +207,7 @@ namespace xe
         uint64_t Processor::ExecuteInterrupt(ThreadState* thread_state, uint32_t address, uint64_t args[],
                                              size_t arg_count)
         {
-            return lp2::renderer_host::CallInterrupt(thread_state, address, args, arg_count);
+            return el::renderer_host::CallInterrupt(thread_state, address, args, arg_count);
         }
     }
 
@@ -218,7 +218,7 @@ namespace xe
         void XThread::SetActiveCpu(uint32_t cpu)
         {
             if (thread_state_)
-                lp2::renderer_host::SetActiveCpu(thread_state_, cpu);
+                el::renderer_host::SetActiveCpu(thread_state_, cpu);
         }
 
         struct XHostThread::Impl
@@ -234,7 +234,7 @@ namespace xe
         {
             auto* self = static_cast<XHostThread*>(p);
             auto impl = self->impl_;
-            self->thread_state_ = static_cast<cpu::ThreadState*>(lp2::renderer_host::AdoptThread(self->name_.c_str()));
+            self->thread_state_ = static_cast<cpu::ThreadState*>(el::renderer_host::AdoptThread(self->name_.c_str()));
             t_xthread = self;
             self->host_fn_();
             t_xthread = nullptr;
@@ -246,7 +246,7 @@ namespace xe
         X_STATUS XHostThread::Create()
         {
             impl_ = std::make_shared<Impl>();
-            lp2::renderer_host::StartThread(&XHostThread::Entry, this, name_.c_str());
+            el::renderer_host::StartThread(&XHostThread::Entry, this, name_.c_str());
             return X_STATUS_SUCCESS;
         }
 
@@ -277,7 +277,7 @@ namespace
     {
 #if XE_PLATFORM_WIN32
         int x, y, w, h;
-        if (!lp2::os::GameDisplayRect(x, y, w, h))
+        if (!el::os::GameDisplayRect(x, y, w, h))
             w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
         if (w > 0 && h > 0)
             return float(w) / float(h);
@@ -299,8 +299,8 @@ namespace
 
         void OnClosing(xe::ui::UIEvent&) override
         {
-            lp2::renderer_host::Log("Window closed: exiting");
-            lp2::renderer_host::ExitProcess();
+            el::renderer_host::Log("Window closed: exiting");
+            el::renderer_host::ExitProcess();
         }
 
         static void Thread(void* p)
@@ -311,14 +311,14 @@ namespace
             if (ok)
             {
                 uint32_t height = s_resolutionScale >= 2 ? 1080 : 720;
-                float aspect = lp2::options::Widescreen() ? std::max(16.0f / 9.0f, ScreenAspect()) : 16.0f / 9.0f;
-                self->window = xe::ui::Window::Create(*self->app, "Lost Planet 2 (recompiled)", uint32_t(height * aspect + 0.5f),
+                float aspect = el::options::Widescreen() ? std::max(16.0f / 9.0f, ScreenAspect()) : 16.0f / 9.0f;
+                self->window = xe::ui::Window::Create(*self->app, "Eat Lead (recompiled)", uint32_t(height * aspect + 0.5f),
                                                       height);
                 ok = self->window && (self->window->AddListener(self), self->window->Open());
-                // On the chosen display (lostplanet2.ini monitor): centred there, so
+                // On the chosen display (eatlead.ini monitor): centred there, so
                 // fullscreen (which uses the window's display) goes there too.
                 int mx, my, mw, mh;
-                if (ok && !lp2::options::Monitor().empty() && lp2::os::GameDisplayRect(mx, my, mw, mh))
+                if (ok && !el::options::Monitor().empty() && el::os::GameDisplayRect(mx, my, mw, mh))
                 {
                     HWND hwnd = static_cast<xe::ui::Win32Window*>(self->window.get())->hwnd();
                     RECT r;
@@ -336,7 +336,7 @@ namespace
             }
             if (ok)
                 self->app->RunMainMessageLoop();
-            lp2::renderer_host::ExitProcess();
+            el::renderer_host::ExitProcess();
         }
 
         // Repaints the window at 60 Hz from its own thread (WM_PAINT), so presentation
@@ -349,10 +349,10 @@ namespace
             auto next = std::chrono::steady_clock::now();
             for (;;)
             {
-                uint32_t hz = std::max<uint32_t>(xe::gpu::lp2_vsync_hz.load(), 60);
+                uint32_t hz = std::max<uint32_t>(xe::gpu::el_vsync_hz.load(), 60);
                 // A frame held for many refreshes must be queued while the one before
                 // is still up: look for it more often (nothing is drawn without one).
-                if (xe::ui::lp2_present_interval.load() > 4)
+                if (xe::ui::el_present_interval.load() > 4)
                     hz = std::max<uint32_t>(hz, 240);
                 next += std::chrono::microseconds(1000000 / (hz + hz / 8));
                 auto now = std::chrono::steady_clock::now();
@@ -362,20 +362,20 @@ namespace
                     std::this_thread::sleep_until(next);
                 if (self->window)
                     self->window->RequestPaint();
-#if LP2_HAVE_D3D12
+#if EL_HAVE_D3D12
                 // Every 10 s: draws skipped while their shader was compiling.
                 static auto lastReport = std::chrono::steady_clock::now();
                 static uint64_t reported = 0;
                 if (now - lastReport > std::chrono::seconds(10))
                 {
                     lastReport = now;
-                    uint64_t skipped = xe::gpu::d3d12::lp2_skipped_draws.load();
+                    uint64_t skipped = xe::gpu::d3d12::el_skipped_draws.load();
                     if (skipped != reported)
                     {
                         char text[128];
                         std::snprintf(text, sizeof(text), "Renderer: %llu draws skipped while their shaders compiled (%llu in total)",
                                       (unsigned long long)(skipped - reported), (unsigned long long)skipped);
-                        lp2::renderer_host::Log(text);
+                        el::renderer_host::Log(text);
                         reported = skipped;
                     }
                 }
@@ -385,7 +385,7 @@ namespace
 
         bool Open()
         {
-            lp2::renderer_host::StartThread(&GameWindow::Thread, this, "UI");
+            el::renderer_host::StartThread(&GameWindow::Thread, this, "UI");
             std::unique_lock l(lock);
             cv.wait(l, [&] { return ready; });
             return ok;
@@ -441,7 +441,7 @@ namespace
         s_fontTitle = load(kTitle, 1, 2);
         if (!s_fontTitle)
             s_fontTitle = s_fontBold;
-        lp2::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
+        el::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
     }
     std::atomic<bool> s_overlayOpen{ false };
     std::atomic<float> s_quitHold{ -1.0f };   // pause menu quit hint (SetQuitHold)
@@ -452,7 +452,7 @@ namespace
     // Achievement pop-ups and icons (UI thread only).
     constexpr double kPopupSeconds = 6.0;
     bool s_popupActive = false;
-    lp2::achievements::Achievement s_popup;
+    el::achievements::Achievement s_popup;
     std::chrono::steady_clock::time_point s_popupStart;
     std::map<uint32_t, std::unique_ptr<xe::ui::ImmediateTexture>> s_icons;
 
@@ -462,7 +462,7 @@ namespace
         if (it != s_icons.end())
             return it->second.get();
         std::unique_ptr<xe::ui::ImmediateTexture> texture;
-        auto png = lp2::achievements::Image(imageId);
+        auto png = el::achievements::Image(imageId);
         int w = 0, h = 0, n = 0;
         if (!png.empty() && s_immediateDrawer)
             if (stbi_uc* rgba = stbi_load_from_memory(png.data(), int(png.size()), &w, &h, &n, 4))
@@ -478,32 +478,32 @@ namespace
 
     bool PopupPending()
     {
-        return s_popupActive || (lp2::options::AchievementPopups() && lp2::achievements::HasPopup());
+        return s_popupActive || (el::options::AchievementPopups() && el::achievements::HasPopup());
     }
 
     // Post-processing from the options (UI thread).
     void ApplyPostProcessing()
     {
-        xe::gpu::lp2_film_grain = float(lp2::options::FilmGrain()) / 100.0f;
-        xe::gpu::lp2_force_aniso = lp2::options::AnisotropicFiltering();
-#if LP2_HAVE_D3D12
-        xe::gpu::d3d12::lp2_async_pipelines = lp2::options::AsyncShaders();
-        xe::gpu::d3d12::lp2_brightness = lp2::options::Brightness();
-        xe::gpu::d3d12::lp2_contrast = lp2::options::Contrast();
-        xe::gpu::d3d12::lp2_gamma = lp2::options::Gamma();
-        xe::gpu::d3d12::lp2_saturation = lp2::options::Saturation();
-        xe::gpu::d3d12::lp2_screen_filter = lp2::options::ScreenFilter();
-        xe::gpu::d3d12::lp2_screen_filter_strength = lp2::options::ScreenFilterStrength();
+        xe::gpu::el_film_grain = float(el::options::FilmGrain()) / 100.0f;
+        xe::gpu::el_force_aniso = el::options::AnisotropicFiltering();
+#if EL_HAVE_D3D12
+        xe::gpu::d3d12::el_async_pipelines = el::options::AsyncShaders();
+        xe::gpu::d3d12::el_brightness = el::options::Brightness();
+        xe::gpu::d3d12::el_contrast = el::options::Contrast();
+        xe::gpu::d3d12::el_gamma = el::options::Gamma();
+        xe::gpu::d3d12::el_saturation = el::options::Saturation();
+        xe::gpu::d3d12::el_screen_filter = el::options::ScreenFilter();
+        xe::gpu::d3d12::el_screen_filter_strength = el::options::ScreenFilterStrength();
 #endif
         if (!s_graphics)
             return;
         if (auto* cp = s_graphics->command_processor())
-            cp->SetDesiredSwapPostEffect(xe::gpu::CommandProcessor::SwapPostEffect(lp2::options::Antialiasing()));
+            cp->SetDesiredSwapPostEffect(xe::gpu::CommandProcessor::SwapPostEffect(el::options::Antialiasing()));
         if (auto* presenter = s_graphics->presenter())
         {
             auto config = presenter->GetGuestOutputPaintConfigFromUIThread();
-            config.SetEffect(xe::ui::Presenter::GuestOutputPaintConfig::Effect(lp2::options::Filter()));
-            config.SetNisSharpness(float(lp2::options::Sharpness()) / 100.0f);
+            config.SetEffect(xe::ui::Presenter::GuestOutputPaintConfig::Effect(el::options::Filter()));
+            config.SetNisSharpness(float(el::options::Sharpness()) / 100.0f);
             presenter->SetGuestOutputPaintConfigFromUIThread(config);
             s_nisUnsupported = !presenter->IsNisSupported();
         }
@@ -528,7 +528,7 @@ namespace
                 io.FontDefault = s_fontRegular;
 
             UpdateFps();
-            if (lp2::options::ShowFps())
+            if (el::options::ShowFps())
             {
                 ImGui::SetNextWindowPos(ImVec2(8 * scale, 8 * scale));
                 ImGui::SetNextWindowBgAlpha(0.45f);
@@ -542,7 +542,7 @@ namespace
 
             DrawPopup(io, scale);
 
-            if (lp2::textentry::Active())
+            if (el::textentry::Active())
             {
                 FeedPad(io, false);
                 DrawTextEntry(io, scale);
@@ -559,8 +559,8 @@ namespace
                 DrawPhoto(io, scale);
             }
 
-            if (!lp2::textentry::Active() && !s_overlayOpen && !lp2::options::ShowFps() && !PopupPending() && s_quitHold < 0 &&
-                !lp2::photo::Active() && lp2::photo::Toast().empty())
+            if (!el::textentry::Active() && !s_overlayOpen && !el::options::ShowFps() && !PopupPending() && s_quitHold < 0 &&
+                !el::photo::Active() && el::photo::Toast().empty())
                 Close();
         }
 
@@ -595,8 +595,8 @@ namespace
         {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
             io.KeyRepeatDelay = 0.45f;   // a slow tap moves one row, not two
-            lp2::HostPadState p;
-            if (lp2::OverlayPadState(p))
+            el::HostPadState p;
+            if (el::OverlayPadState(p))
                 io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
             else
                 io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
@@ -713,7 +713,7 @@ namespace
                 if (s_inOptions || s_stopOn >= 0)
                     s_focusSection = 2;
                 else
-                    lp2::renderer::ToggleOverlay();
+                    el::renderer::ToggleOverlay();
             }
             if (pressed)
                 s_padFocus = true;
@@ -722,7 +722,7 @@ namespace
         void UpdateFps()
         {
             auto now = std::chrono::steady_clock::now();
-            uint32_t frames = s_graphics && s_graphics->command_processor() ? s_graphics->command_processor()->lp2_swap_count() : 0;
+            uint32_t frames = s_graphics && s_graphics->command_processor() ? s_graphics->command_processor()->el_swap_count() : 0;
             double dt = std::chrono::duration<double>(now - fpsStart_).count();
             if (dt >= 0.5)
             {
@@ -736,13 +736,13 @@ namespace
         {
             if (!s_popupActive)
             {
-                if (!lp2::options::AchievementPopups())
+                if (!el::options::AchievementPopups())
                 {
-                    lp2::achievements::Achievement skip;
-                    while (lp2::achievements::PopPopup(skip)) {}
+                    el::achievements::Achievement skip;
+                    while (el::achievements::PopPopup(skip)) {}
                     return;
                 }
-                if (!lp2::achievements::PopPopup(s_popup))
+                if (!el::achievements::PopPopup(s_popup))
                     return;
                 s_popupActive = true;
                 s_popupStart = std::chrono::steady_clock::now();
@@ -783,7 +783,7 @@ namespace
 
         void DrawAchievements(float scale)
         {
-            auto list = lp2::achievements::List();
+            auto list = el::achievements::List();
             if (list.empty())
             {
                 ImGui::TextDisabled("No achievement data found in default.xex");
@@ -812,9 +812,9 @@ namespace
                 if (total)
                     dl->AddLine(at, ImVec2(at.x + s_valueW * score / total, at.y), kTealLit, std::max(2.0f, ImGui::GetFontSize() * 0.15f));
             }
-            bool popups = lp2::options::AchievementPopups();
+            bool popups = el::options::AchievementPopups();
             if (RowCheck("Pop-ups", &popups, "Shows a pop-up when you unlock an achievement."))
-                lp2::options::SetAchievementPopups(popups);
+                el::options::SetAchievementPopups(popups);
             EndRows();
             ImGui::Spacing();
             ImGui::BeginChild("##achievements", ImVec2(0, 0), true, ImGuiWindowFlags_NoNav);
@@ -859,7 +859,7 @@ namespace
         // Keyboard bindings: click an action, press a key. Right click clears it.
         static void DrawKeyboard()
         {
-            namespace kb = lp2::keybinds;
+            namespace kb = el::keybinds;
             static int capture = -1;
             static bool held[kb::kKeyCount];
             const bool openKeys = ImGui::CollapsingHeader("Keyboard and mouse bindings");
@@ -879,7 +879,7 @@ namespace
                     bool down = (GetAsyncKeyState(kb::kKeys[k].vk) & 0x8000) != 0;
                     if (down && !held[k] && capture >= 0)
                     {
-                        lp2::options::SetKeyBinding(capture, kb::kKeys[k].name);
+                        el::options::SetKeyBinding(capture, kb::kKeys[k].name);
                         capture = -1;
                     }
                     held[k] = down;
@@ -895,7 +895,7 @@ namespace
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted(kb::kActions[i].label);
                     ImGui::TableNextColumn();
-                    std::string keys = lp2::options::KeyBinding(i);
+                    std::string keys = el::options::KeyBinding(i);
                     std::string text = capture == i ? "Press a key..." : keys.empty() ? "NONE" : keys;
                     text += "##key" + std::to_string(i);
                     if (ImGui::Button(text.c_str(), ImVec2(ImGui::GetFontSize() * 9, 0)))
@@ -909,7 +909,7 @@ namespace
                     Stop(i % 2);
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
                     {
-                        lp2::options::SetKeyBinding(i, "NONE");
+                        el::options::SetKeyBinding(i, "NONE");
                         capture = -1;
                     }
                 }
@@ -928,7 +928,7 @@ namespace
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextUnformatted(kb::kMouseButtons[b].label);
                     ImGui::TableNextColumn();
-                    std::string bound = lp2::options::MouseBinding(b);
+                    std::string bound = el::options::MouseBinding(b);
                     int pick = 0;
                     for (int c = 0; c < kb::kPadChoiceCount; c++)
                         if (bound == kb::kPadChoices[c].name)
@@ -944,7 +944,7 @@ namespace
                             s_stopNow++;   // counted, so the order doesn't shift while the list is open
                         for (int c = 0; c < kb::kPadChoiceCount; c++)
                             if (ImGui::Selectable(kb::kPadChoices[c].label, c == pick))
-                                lp2::options::SetMouseBinding(b, kb::kPadChoices[c].name);
+                                el::options::SetMouseBinding(b, kb::kPadChoices[c].name);
                         ImGui::EndCombo();
                     }
                 }
@@ -953,22 +953,22 @@ namespace
             if (ImGui::Button("Reset keyboard and mouse to defaults"))
             {
                 for (int i = 0; i < kb::kActionCount; i++)
-                    lp2::options::SetKeyBinding(i, kb::kActions[i].fallback);
+                    el::options::SetKeyBinding(i, kb::kActions[i].fallback);
                 for (int b = 0; b < 5; b++)
-                    lp2::options::SetMouseBinding(b, kb::kMouseButtons[b].fallback);
+                    el::options::SetMouseBinding(b, kb::kMouseButtons[b].fallback);
                 capture = -1;
             }
             Stop();
             ImGui::SameLine();
-            ImGui::TextDisabled("Click, then press a key; right click clears. Two keys: lostplanet2.ini key_* = Q, F");
+            ImGui::TextDisabled("Click, then press a key; right click clears. Two keys: eatlead.ini key_* = Q, F");
         }
 
         // Photo mode's controls (bottom left) and messages such as "Screenshot saved"
         // (top middle). Screenshots are taken from the game's output, without these.
         static void DrawPhoto(ImGuiIO& io, float scale)
         {
-            std::string toast = lp2::photo::Toast();
-            auto st = lp2::photo::GetStatus();
+            std::string toast = el::photo::Toast();
+            auto st = el::photo::GetStatus();
             if (!st.active && toast.empty())
                 return;
             ApplyStyle(scale);
@@ -1039,7 +1039,7 @@ namespace
             draw->AddLine(ImVec2(p.x + s * 0.75f, p.y + s * 0.7f), ImVec2(p.x + s * 0.95f, p.y + s * 0.5f), col, t);
             ImGui::Dummy(ImVec2(s, s));
             ImGui::SameLine();
-            auto pads = lp2::ConnectedControllers();
+            auto pads = el::ConnectedControllers();
             bool keyboard = std::all_of(pads.begin(), pads.end(), [](const std::string& n) { return n.empty(); });
             ImGui::Text("Hold %s to quit to desktop", keyboard ? "Backspace" : "Back");
             if (progress > 0)
@@ -1459,8 +1459,8 @@ namespace
             static uint32_t s_serial = 0;
             static std::u16string s_text;
             static bool s_shift = false;
-            lp2::textentry::Request r;
-            if (!lp2::textentry::Current(r))
+            el::textentry::Request r;
+            if (!el::textentry::Current(r))
                 return;
             if (s_serial != r.serial)
             {
@@ -1576,12 +1576,12 @@ namespace
             if (CutButton("Done")) finish = 1;
             ImGui::SameLine(0, em * 0.5f);
             if (CutButton("Cancel", true)) finish = -1;
-            bool pad = false, ps = lp2::options::ButtonPrompts() == 2;
-            for (auto& name : lp2::ConnectedControllers())
+            bool pad = false, ps = el::options::ButtonPrompts() == 2;
+            for (auto& name : el::ConnectedControllers())
                 if (!name.empty())
                 {
                     pad = true;
-                    if (lp2::options::ButtonPrompts() == 0 && (name.find("PS") != std::string::npos || name.find("Dual") != std::string::npos))
+                    if (el::options::ButtonPrompts() == 0 && (name.find("PS") != std::string::npos || name.find("Dual") != std::string::npos))
                         ps = true;
                 }
             const char* hint = !pad ? "Type, then Enter for done or Esc to cancel"
@@ -1591,7 +1591,7 @@ namespace
             ImGui::End();
             ImGui::GetStyle() = saved;
             if (finish)
-                lp2::textentry::Finish(r.id, finish > 0, s_text);
+                el::textentry::Finish(r.id, finish > 0, s_text);
         }
 
 #if GAME_FR
@@ -1604,26 +1604,26 @@ namespace
                 return;
             {
                 static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink", "Fire" };
-                int suit = lp2::options::OutfitColour();
+                int suit = el::options::OutfitColour();
                 if (RowCombo("Suit colour", &suit, kColours, 9, "Recolours the red panels on Jet's armour."))
                 {
-                    lp2::options::SetOutfitColour(suit);
-                    lp2::renderer::RecheckTextures();
+                    el::options::SetOutfitColour(suit);
+                    el::renderer::RecheckTextures();
                 }
                 static const char* kShades[] = { "Original", "Darker", "Lighter" };
-                int shade = std::min(lp2::options::HairColour(), 2);
+                int shade = std::min(el::options::HairColour(), 2);
                 if (RowCombo("Plate shade", &shade, kShades, 3, "Darkens or lightens the grey plates of Jet's armour."))
                 {
-                    lp2::options::SetHairColour(shade);
-                    lp2::renderer::RecheckTextures();
+                    el::options::SetHairColour(shade);
+                    el::renderer::RecheckTextures();
                 }
                 static const char* kSkin[] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green", "Alien blue",
                                                "Alien grey", "Alien purple", "Alien red", "Gold", "Inferno" };
-                int skin = lp2::options::SkinColour();
+                int skin = el::options::SkinColour();
                 if (RowCombo("Skin colour", &skin, kSkin, 12, "Jet's skin tone (face and head). Inferno: charred, glowing like embers - pairs with the Fire suit."))
                 {
-                    lp2::options::SetSkinColour(skin);
-                    lp2::renderer::RecheckTextures();
+                    el::options::SetSkinColour(skin);
+                    el::renderer::RecheckTextures();
                 }
             }
             EndRows();
@@ -1638,17 +1638,17 @@ namespace
                 static const int kIds[] = { 0, 1, 3, 4, 5, 6 };
                 static const char* kNames[] = { "Automatic (Windows)", "English", "Deutsch", "Fran\xC3\xA7" "ais",
                                                 "Espa\xC3\xB1" "ol", "Italiano" };
-                int setting = lp2::options::LanguageSetting(), pick = 0;
+                int setting = el::options::LanguageSetting(), pick = 0;
                 for (int i = 0; i < 6; i++)
                     if (kIds[i] == setting)
                         pick = i;
                 if (RowCombo("Language", &pick, kNames, 6, "Text and speech. Takes effect at the next start."))
-                    lp2::options::SetLanguage(kIds[pick]);
+                    el::options::SetLanguage(kIds[pick]);
             }
 #if !GAME_FNC
             {
                 static const char* kNames[] = { "Automatic", "Xbox", "PlayStation", "Keyboard / mouse" };
-                int pick = lp2::options::ButtonPrompts();
+                int pick = el::options::ButtonPrompts();
                 if (RowCombo("Button prompts", &pick, kNames, 4,
 #if GAME_FR || GAME_LP2
                              "Automatic: keyboard and mouse keys with no controller connected, PlayStation symbols "
@@ -1657,25 +1657,25 @@ namespace
                              "Automatic: keyboard and mouse with no controller connected at startup, PlayStation "
                              "symbols with a PlayStation controller, Xbox otherwise. Takes effect at the next start."))
 #endif
-                    lp2::options::SetButtonPrompts(pick);
+                    el::options::SetButtonPrompts(pick);
             }
 #endif
-            bool showFps = lp2::options::ShowFps();
+            bool showFps = el::options::ShowFps();
             if (RowCheck("FPS counter", &showFps, "Shows the frame rate while you play."))
-                lp2::options::SetShowFps(showFps);
+                el::options::SetShowFps(showFps);
 #if GAME_WET
             EndRows();
             TabMusic();
             if (!BeginRows("general2"))
                 return;
 #endif
-            bool skip = lp2::options::SkipIntro();
+            bool skip = el::options::SkipIntro();
             if (RowCheck("Skip intro movies", &skip, "Straight to the title screen at startup (no logo and legal movies)."))
-                lp2::options::SetSkipIntro(skip);
-            bool backups = lp2::options::SaveBackups();
+                el::options::SetSkipIntro(skip);
+            bool backups = el::options::SaveBackups();
             if (RowCheck("Back up saves at start", &backups,
                          "Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept."))
-                lp2::options::SetSaveBackups(backups);
+                el::options::SetSaveBackups(backups);
             EndRows();
         }
 
@@ -1687,30 +1687,30 @@ namespace
             if (!BeginRows("music"))
                 return;
             static const char* kModes[] = { "Off (the game's music)", "When the game plays music", "All the time" };
-            int mode = lp2::options::MusicMode();
+            int mode = el::options::MusicMode();
             if (RowCombo("Play your songs", &mode, kModes, 3,
                          "Songs from your music folder instead of the game's: a new one each time the game's music "
                          "starts (fading out when it stops), or one after another all the time. Turn the game's own "
                          "music volume down in its Options menu."))
             {
-                lp2::options::SetMusicMode(mode);
+                el::options::SetMusicMode(mode);
                 if (mode)
-                    lp2::music::Start();
+                    el::music::Start();
             }
             if (mode)
             {
-                int volume = lp2::options::MusicVolume(), pick = volume;
+                int volume = el::options::MusicVolume(), pick = volume;
                 Row("Volume");
                 Slider("##musicvol", &pick, 0, 100, "%d%%");
                 if (pick != volume)
-                    lp2::options::SetMusicVolume(pick);
-                bool shuffle = lp2::options::MusicShuffle();
+                    el::options::SetMusicVolume(pick);
+                bool shuffle = el::options::MusicShuffle();
                 if (RowCheck("Shuffle", &shuffle))
                 {
-                    lp2::options::SetMusicShuffle(shuffle);
-                    lp2::music::Rescan();
+                    el::options::SetMusicShuffle(shuffle);
+                    el::music::Rescan();
                 }
-                auto st = lp2::music::GetStatus();
+                auto st = el::music::GetStatus();
                 Row("Now playing", "Media keys work too: next, previous, play / pause.");
                 if (st.tracks == 0)
                     ImGui::TextDisabled("No songs yet - add MP3, M4A, FLAC, WAV or WMA files to the folder");
@@ -1719,14 +1719,14 @@ namespace
                                                       : "(waiting for the game's music)");
                 Row("");
                 if (ImGui::Button("Previous"))
-                    lp2::music::Previous();
+                    el::music::Previous();
                 ImGui::SameLine();
                 if (ImGui::Button(st.paused ? "Play" : "Pause"))
-                    lp2::music::TogglePause();
+                    el::music::TogglePause();
                 ImGui::SameLine();
                 if (ImGui::Button("Next"))
-                    lp2::music::Next();
-                Row("Folder", "Change it in the launcher or lostplanet2.ini music_folder.");
+                    el::music::Next();
+                Row("Folder", "Change it in the launcher or eatlead.ini music_folder.");
                 ImGui::TextDisabled("%s (%d songs)", st.folder.c_str(), st.tracks);
                 Row("");
                 if (ImGui::Button("Open the folder"))
@@ -1740,7 +1740,7 @@ namespace
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Look for new songs"))
-                    lp2::music::Rescan();
+                    el::music::Rescan();
             }
             EndRows();
         }
@@ -1755,50 +1755,50 @@ namespace
                 // Not while painting: switching resizes the swap chain the
                 // presenter is drawing into (that crashed in the driver).
                 s_window->app->CallInUIThreadDeferred([fullscreen] { s_window->window->SetFullscreen(fullscreen); });
-                lp2::options::SetFullscreen(fullscreen);
+                el::options::SetFullscreen(fullscreen);
             }
             {
                 static const char* kNames[] = { "720p (original)", "1440p", "2160p (4K)" };
-                int pick = lp2::options::ResolutionScale() - 1;
+                int pick = el::options::ResolutionScale() - 1;
                 if (RowCombo("Resolution", &pick, kNames, 3, "The game renders at this resolution; takes effect at the next start."))
-                    lp2::options::SetResolutionScale(pick + 1);
-                if (lp2::options::ResolutionScale() != lp2::options::RunningResolutionScale())
+                    el::options::SetResolutionScale(pick + 1);
+                if (el::options::ResolutionScale() != el::options::RunningResolutionScale())
                     Note("Restart the game to change the resolution.");
             }
 #if GAME_DS || GAME_FR
             {
-                bool wide = lp2::options::Widescreen();
+                bool wide = el::options::Widescreen();
                 if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view in play. Sharpest after a restart."))
-                    lp2::options::SetWidescreen(wide);
+                    el::options::SetWidescreen(wide);
                 if (wide)
                 {
-                    bool hud = lp2::options::WidescreenHud();
+                    bool hud = el::options::WidescreenHud();
                     if (RowCheck("HUD in the middle", &hud, "Keeps the HUD and menus 16:9 in the middle of a wider screen."))
-                        lp2::options::SetWidescreenHud(hud);
+                        el::options::SetWidescreenHud(hud);
                 }
             }
 #endif
 #if GAME_WET
-            bool wide = lp2::options::Widescreen();
+            bool wide = el::options::Widescreen();
             if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view. Sharpest after a restart."))
-                lp2::options::SetWidescreen(wide);
+                el::options::SetWidescreen(wide);
             if (wide)
             {
-                bool hud = lp2::options::WidescreenHud();
+                bool hud = el::options::WidescreenHud();
                 if (RowCheck("HUD in the middle", &hud, "Keeps the HUD and menus 16:9 in the middle of a wider screen."))
-                    lp2::options::SetWidescreenHud(hud);
+                    el::options::SetWidescreenHud(hud);
             }
             {
-                int fov = lp2::options::Fov(), pick = fov;
+                int fov = el::options::Fov(), pick = fov;
                 Row("Field of view", "Horizontal, at 16:9. 90 is the game's own.");
                 Slider("##fov", &pick, 60, 130, "%d\xC2\xB0");
                 if (pick != fov)
-                    lp2::options::SetFov(pick);
+                    el::options::SetFov(pick);
             }
 #endif
 #if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2
             {
-                int fov = lp2::options::CameraFov(), pick = fov;
+                int fov = el::options::CameraFov(), pick = fov;
 #if GAME_LP2
                 Row("Field of view", "Horizontal, in degrees at 16:9. 73 is the game's own; aiming still zooms in, and cutscenes keep their framing.");
 #elif GAME_JWSH
@@ -1808,15 +1808,15 @@ namespace
 #else
                 Row("Field of view", "The game's camera field of view. 65 is the game's own.");
 #endif
-                Slider("##camfov", &pick, lp2::options::kMinCameraFov, lp2::options::kMaxCameraFov, "%d\xC2\xB0");
+                Slider("##camfov", &pick, el::options::kMinCameraFov, el::options::kMaxCameraFov, "%d\xC2\xB0");
                 if (pick != fov)
-                    lp2::options::SetCameraFov(pick);
+                    el::options::SetCameraFov(pick);
             }
 #endif
 
-            bool vsync = lp2::options::Vsync();
+            bool vsync = el::options::Vsync();
             if (RowCheck("V-Sync", &vsync, "No tearing. Turn off for G-Sync / FreeSync. Takes effect at the next start."))
-                lp2::options::SetVsync(vsync);
+                el::options::SetVsync(vsync);
             EndRows();
         }
 
@@ -1826,18 +1826,18 @@ namespace
         {
             if (!BeginRows("game"))
                 return;
-            bool fx30 = lp2::options::Effects30();
+            bool fx30 = el::options::Effects30();
             if (RowCheck("Effects at 30 FPS", &fx30,
                          "Above 30 FPS: sparks and other particle effects (the glaive hitting walls) update 30 times a second, "
                          "as the game was made for. Off: every frame (can flash on screen at high frame rates)."))
-                lp2::options::SetEffects30(fx30);
-            for (int i = 0; i < lp2::gamesettings::SwitchCount(); i++)
+                el::options::SetEffects30(fx30);
+            for (int i = 0; i < el::gamesettings::SwitchCount(); i++)
             {
-                bool on = lp2::gamesettings::SwitchOn(i);
-                if (RowCheck(lp2::gamesettings::SwitchLabel(i), &on, lp2::gamesettings::SwitchHelp(i)))
-                    lp2::gamesettings::SetSwitch(i, on);
+                bool on = el::gamesettings::SwitchOn(i);
+                if (RowCheck(el::gamesettings::SwitchLabel(i), &on, el::gamesettings::SwitchHelp(i)))
+                    el::gamesettings::SetSwitch(i, on);
             }
-            if (lp2::gamesettings::SwitchesNeedRestart())
+            if (el::gamesettings::SwitchesNeedRestart())
                 Note("Restart the game to apply these changes.");
             EndRows();
         }
@@ -1847,9 +1847,9 @@ namespace
         {
             if (!BeginRows("graphics"))
                 return;
-            int aa = lp2::options::Antialiasing(), aaPick = aa;
-            int filter = lp2::options::Filter(), filterPick = filter;
-            int sharp = lp2::options::Sharpness(), sharpPick = sharp;
+            int aa = el::options::Antialiasing(), aaPick = aa;
+            int filter = el::options::Filter(), filterPick = filter;
+            int sharp = el::options::Sharpness(), sharpPick = sharp;
             {
                 static const char* kNames[] = { "Off", "FXAA", "FXAA (extreme)", "SMAA (sharper)" };
                 RowCombo("Anti-aliasing", &aaPick, kNames, 4, "Smooths jagged edges. SMAA keeps the picture sharpest.");
@@ -1867,14 +1867,14 @@ namespace
             }
             if (aaPick != aa || filterPick != filter || sharpPick != sharp)
             {
-                lp2::options::SetAntialiasing(aaPick);
-                lp2::options::SetFilter(filterPick);
-                lp2::options::SetSharpness(sharpPick);
+                el::options::SetAntialiasing(aaPick);
+                el::options::SetFilter(filterPick);
+                el::options::SetSharpness(sharpPick);
                 ApplyPostProcessing();
             }
             {
-                int b = lp2::options::Brightness(), c = lp2::options::Contrast(), g = lp2::options::Gamma(),
-                    sat = lp2::options::Saturation();
+                int b = el::options::Brightness(), c = el::options::Contrast(), g = el::options::Gamma(),
+                    sat = el::options::Saturation();
                 int nb = b, nc = c, ng = g, ns = sat;
                 Row("Brightness", "0 is the game's own.");
                 Slider("##brightness", &nb, -50, 50, "%d");
@@ -1886,12 +1886,12 @@ namespace
                 Slider("##saturation", &ns, 0, 200, "%d%%");
                 if (nb != b || nc != c || ng != g || ns != sat)
                 {
-                    lp2::options::SetColour(nb, nc, ng, ns);
+                    el::options::SetColour(nb, nc, ng, ns);
                     ApplyPostProcessing();
                 }
-                int sf = lp2::options::ScreenFilter(), sfs = lp2::options::ScreenFilterStrength();
+                int sf = el::options::ScreenFilter(), sfs = el::options::ScreenFilterStrength();
                 int nsf = sf, nsfs = sfs;
-                // Ids as in lp2_colour.h.
+                // Ids as in el_colour.h.
                 static const int kFilterIds[] = { 0, 1, 2, 3, 5, 9 };
                 static const char* kFilters[] = { "Off", "Film Grit (film grain)", "Cold Front (drained, red kept)",
                                                   "Comic Ink", "Arcade (CRT)", "Vivid (rich colour)" };
@@ -1908,63 +1908,63 @@ namespace
                 }
                 if (nsf != sf || nsfs != sfs)
                 {
-                    lp2::options::SetScreenFilter(nsf, nsfs);
+                    el::options::SetScreenFilter(nsf, nsfs);
                     ApplyPostProcessing();
                 }
                 if (nb != 0 || nc != 100 || ng != 100 || ns != 100)
                 {
                     if (RowButton("Picture", "Reset", "Brightness, contrast, gamma and colour back to the game's own."))
                     {
-                        lp2::options::SetColour(0, 100, 100, 100);
+                        el::options::SetColour(0, 100, 100, 100);
                         ApplyPostProcessing();
                     }
                 }
             }
 #if GAME_WET
             {
-                int grain = lp2::options::FilmGrain(), pick = grain;
+                int grain = el::options::FilmGrain(), pick = grain;
                 Row("Film grain");
                 Slider("##grain", &pick, 0, 100, "%d%%");
                 if (pick != grain)
                 {
-                    lp2::options::SetFilmGrain(pick);
+                    el::options::SetFilmGrain(pick);
                     ApplyPostProcessing();
                 }
             }
             {
-                int outfit = lp2::options::OutfitColour();
+                int outfit = el::options::OutfitColour();
                 static const char* kOutfits[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink" };
                 if (RowCombo("Rubi's outfit", &outfit, kOutfits, 8, "Recolours her top and leather trousers (her skin, tattoos and hair stay as they are)."))
                 {
-                    lp2::options::SetOutfitColour(outfit);
-                    lp2::renderer::RecheckTextures();
+                    el::options::SetOutfitColour(outfit);
+                    el::renderer::RecheckTextures();
                 }
-                int hair = lp2::options::HairColour();
+                int hair = el::options::HairColour();
                 static const char* kHair[] = { "Original", "Blonde", "Platinum", "Red", "Pink", "Blue", "Purple", "Green", "Brown" };
                 if (RowCombo("Rubi's hair", &hair, kHair, 9, "Recolours her hair."))
                 {
-                    lp2::options::SetHairColour(hair);
-                    lp2::renderer::RecheckTextures();
+                    el::options::SetHairColour(hair);
+                    el::renderer::RecheckTextures();
                 }
             }
 #endif
-            bool aniso = lp2::options::AnisotropicFiltering();
+            bool aniso = el::options::AnisotropicFiltering();
             if (RowCheck("16x texture filtering", &aniso, "Sharper floors and walls seen at an angle; costs very little."))
             {
-                lp2::options::SetAnisotropicFiltering(aniso);
+                el::options::SetAnisotropicFiltering(aniso);
                 ApplyPostProcessing();
             }
 #if GAME_WET
-            bool blur = lp2::options::MotionBlur(), dof = lp2::options::DepthOfField(), shake = lp2::options::CameraShake();
+            bool blur = el::options::MotionBlur(), dof = el::options::DepthOfField(), shake = el::options::CameraShake();
             if (RowCheck("Motion blur", &blur, "Off is also a little faster on slower graphics cards."))
-                lp2::options::SetMotionBlur(blur);
+                el::options::SetMotionBlur(blur);
             if (RowCheck("Depth of field", &dof, "Off is also a little faster on slower graphics cards."))
-                lp2::options::SetDepthOfField(dof);
+                el::options::SetDepthOfField(dof);
             if (RowCheck("Camera shake", &shake, "Including the shaky film effect that goes with it."))
-                lp2::options::SetCameraShake(shake);
-            bool borders = lp2::options::HideBorders();
+                el::options::SetCameraShake(shake);
+            bool borders = el::options::HideBorders();
             if (RowCheck("Hide screen-edge frame", &borders, "The dark vignette / cinematic frame at the edges of the screen."))
-                lp2::options::SetHideBorders(borders);
+                el::options::SetHideBorders(borders);
 #endif
             EndRows();
         }
@@ -1976,9 +1976,9 @@ namespace
             {
                 // Choices, then "Custom" with a slider for any other rate.
                 static const int kRates[] = { 30, 40, 60, 120, 144, 165, 240, 360 };
-                int fps = lp2::options::ConfiguredFps();
+                int fps = el::options::ConfiguredFps();
                 char monitor[40];
-                std::snprintf(monitor, sizeof(monitor), "Match monitor (%d Hz)", lp2::options::MonitorRefreshRate());
+                std::snprintf(monitor, sizeof(monitor), "Match monitor (%d Hz)", el::options::MonitorRefreshRate());
                 const char* names[] = { monitor, "30 (original)", "40 (handheld)", "60", "120", "144", "165", "240", "360", "Custom" };
                 static bool custom = false;
                 int index = 9;
@@ -1993,79 +1993,79 @@ namespace
                 {
                     custom = index == 9;
                     if (index == 0)
-                        lp2::options::SetFps(0);
+                        el::options::SetFps(0);
                     else if (index <= 8)
-                        lp2::options::SetFps(kRates[index - 1]);
+                        el::options::SetFps(kRates[index - 1]);
                 }
                 if (index == 9)
                 {
-                    int rate = fps ? fps : lp2::options::MonitorRefreshRate(), pick = rate;
+                    int rate = fps ? fps : el::options::MonitorRefreshRate(), pick = rate;
                     Row("Custom rate");
                     Slider("##rate", &pick, 30, 360, "%d FPS");
                     if (pick != rate)
-                        lp2::options::SetFps(pick);
+                        el::options::SetFps(pick);
                 }
-                int running = lp2::options::Fps(), wanted = fps ? fps : lp2::options::MonitorRefreshRate();
+                int running = el::options::Fps(), wanted = fps ? fps : el::options::MonitorRefreshRate();
                 if (running != wanted)
                 {
                     char text[80];
                     std::snprintf(text, sizeof(text), "A video or cutscene is playing: %d FPS until it ends.", running);
                     Note(text);
                 }
-                else if (lp2::options::UnevenPacing())
+                else if (el::options::UnevenPacing())
                 {
                     char text[120];
                     std::snprintf(text, sizeof(text), "%d FPS doesn't divide into this %d Hz screen: with V-Sync on it won't be perfectly smooth.",
-                                  running, lp2::options::MonitorRefreshRate());
+                                  running, el::options::MonitorRefreshRate());
                     Note(text);
                 }
             }
 #if !GAME_JWSH
-            bool videoMode = lp2::options::VideoMode();
+            bool videoMode = el::options::VideoMode();
             if (RowCheck("Videos at 30 FPS", &videoMode, "Avoids flicker in the game's videos."))
-                lp2::options::SetVideoMode(videoMode);
+                el::options::SetVideoMode(videoMode);
 #endif
 #if GAME_WET
-            bool cutsceneFps = lp2::options::CutsceneFps30();
+            bool cutsceneFps = el::options::CutsceneFps30();
             if (RowCheck("Cutscenes at 30 FPS", &cutsceneFps, "In-game cutscenes as on the console, which keeps speech in sync."))
-                lp2::options::SetCutsceneFps30(cutsceneFps);
+                el::options::SetCutsceneFps30(cutsceneFps);
 #endif
-            bool asyncShaders = lp2::options::AsyncShaders();
+            bool asyncShaders = el::options::AsyncShaders();
             if (RowCheck("Don't wait for shaders", &asyncShaders,
                          "Less stutter the first time something is drawn; an object may appear a moment late instead."))
             {
-                lp2::options::SetAsyncShaders(asyncShaders);
+                el::options::SetAsyncShaders(asyncShaders);
                 ApplyPostProcessing();
             }
 #if GAME_WET
-            bool refresh = lp2::options::RefreshGpuMemory();
+            bool refresh = el::options::RefreshGpuMemory();
             if (RowCheck("Refresh GPU memory every frame", &refresh, "Uploads buffers to the GPU again every frame. Only for testing graphics glitches; costs speed."))
             {
-                lp2::options::SetRefreshGpuMemory(refresh);
-                xe::gpu::d3d12::lp2_refresh_memory_every_frame = refresh;
+                el::options::SetRefreshGpuMemory(refresh);
+                xe::gpu::d3d12::el_refresh_memory_every_frame = refresh;
             }
-            bool rov = lp2::options::Rov();
+            bool rov = el::options::Rov();
             if (RowCheck("ROV render path (restart)", &rov,
                          "Emulates the console's video memory without render target copies. Can be faster or slower: compare FPS. Needs a restart."))
-                lp2::options::SetRov(rov);
+                el::options::SetRov(rov);
 #endif
 #if !(GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2)
             // Fracture: always off (options.cpp - fighter flicker).
-            bool adaptive = lp2::options::AdaptiveWatch();
+            bool adaptive = el::options::AdaptiveWatch();
             if (RowCheck("Fast memory tracking", &adaptive, "Turn off if textures or models glitch."))
-                lp2::options::SetAdaptiveWatchOption(adaptive);
+                el::options::SetAdaptiveWatchOption(adaptive);
 #endif
 #if GAME_WET
-            bool gpuWait = lp2::options::GpuWait();
+            bool gpuWait = el::options::GpuWait();
             if (RowCheck("Low-CPU GPU wait", &gpuWait, "The render thread sleeps while it waits for the GPU instead of spinning."))
-                lp2::options::SetGpuWait(gpuWait);
+                el::options::SetGpuWait(gpuWait);
 #endif
             EndRows();
         }
 
         void TabControls()
         {
-            auto pads = lp2::ConnectedControllers();
+            auto pads = el::ConnectedControllers();
             bool any = false;
             for (size_t i = 0; i < pads.size(); i++)
                 if (!pads[i].empty())
@@ -2080,45 +2080,45 @@ namespace
             ImGui::Spacing();
             if (BeginRows("controls"))
             {
-                bool vibration = lp2::options::Vibration();
+                bool vibration = el::options::Vibration();
                 if (RowCheck("Vibration", &vibration, "Controller rumble."))
-                    lp2::options::SetVibration(vibration);
+                    el::options::SetVibration(vibration);
 #if GAME_DS
-                bool god = lp2::options::GodMode();
+                bool god = el::options::GodMode();
                 if (RowCheck("God mode", &god, "For testing: the game's own cheat - you take no damage."))
-                    lp2::options::SetGodMode(god);
-                bool ammo = lp2::options::InfiniteAmmo();
+                    el::options::SetGodMode(god);
+                bool ammo = el::options::InfiniteAmmo();
                 if (RowCheck("Infinite ammo", &ammo, "For testing: the game's own cheat."))
-                    lp2::options::SetInfiniteAmmo(ammo);
+                    el::options::SetInfiniteAmmo(ammo);
 #endif
-                bool aim = lp2::options::MouseAim();
+                bool aim = el::options::MouseAim();
                 if (RowCheck("Mouse aim", &aim, "The mouse turns the camera and aims. F1 or Alt+Tab frees the cursor."))
-                    lp2::options::SetMouseAim(aim);
-                int sens = lp2::options::MouseSensitivity(), pick = sens;
+                    el::options::SetMouseAim(aim);
+                int sens = el::options::MouseSensitivity(), pick = sens;
                 Row("Mouse sensitivity", "How far the camera turns when the mouse moves.");
                 Slider("##sens", &pick, 1, 200);
                 if (pick != sens)
-                    lp2::options::SetMouseSensitivity(pick);
-                bool invert = lp2::options::MouseInvertY();
+                    el::options::SetMouseSensitivity(pick);
+                bool invert = el::options::MouseInvertY();
                 if (RowCheck("Invert mouse Y", &invert, "Moving the mouse up looks down."))
-                    lp2::options::SetMouseInvertY(invert);
+                    el::options::SetMouseInvertY(invert);
 #if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2
-                bool native = lp2::options::MouseNative();
+                bool native = el::options::MouseNative();
                 if (RowCheck("Native mouse look", &native,
                              "The mouse turns the camera directly by an angle (no stick dead zone, acceleration or "
                              "turn speed limit). Off: the mouse acts as the right stick."))
-                    lp2::options::SetMouseNative(native);
+                    el::options::SetMouseNative(native);
 #endif
 #if GAME_WET
-                bool native = lp2::options::MouseNative();
+                bool native = el::options::MouseNative();
                 if (RowCheck("Native mouse look", &native,
                              "The mouse turns the third-person camera directly by an angle (no stick dead zone, curve "
                              "or speed limit). Off: the mouse goes through the right stick, as the game's own "
                              "camera expects."))
-                    lp2::options::SetMouseNative(native);
-                bool direct = lp2::options::MouseDirect();
+                    el::options::SetMouseNative(native);
+                bool direct = el::options::MouseDirect();
                 if (RowCheck("Direct mouse aim", &direct, "Outside the normal third-person camera (turrets, vehicles, menus): turns by how far the mouse moves, with no stick speed limit. Off: the mouse acts as a stick there."))
-                    lp2::options::SetMouseDirect(direct);
+                    el::options::SetMouseDirect(direct);
 #endif
                 EndRows();
             }
@@ -2132,18 +2132,18 @@ namespace
         {
             if (!BeginRows("cheats"))
                 return;
-            bool god = lp2::options::GodMode();
+            bool god = el::options::GodMode();
             if (RowCheck("God mode", &god, "You and the VS you ride take no damage. Falling out of the level still kills."))
-                lp2::options::SetGodMode(god);
-            bool ammo = lp2::options::InfiniteAmmo();
+                el::options::SetGodMode(god);
+            bool ammo = el::options::InfiniteAmmo();
             if (RowCheck("Infinite ammo", &ammo, "Your weapons never run down or reload, and grenades never run out."))
-                lp2::options::SetInfiniteAmmo(ammo);
-            bool energy = lp2::options::InfiniteEnergy();
+                el::options::SetInfiniteAmmo(ammo);
+            bool energy = el::options::InfiniteEnergy();
             if (RowCheck("Infinite thermal energy", &energy, "Your thermal energy fills up the first time you use some, and stays full."))
-                lp2::options::SetInfiniteEnergy(energy);
-            bool gauge = lp2::options::InfiniteGauge();
+                el::options::SetInfiniteEnergy(energy);
+            bool gauge = el::options::InfiniteGauge();
             if (RowCheck("Infinite Battle Gauge", &gauge, "Dying costs no Battle Gauge, so you can always come back."))
-                lp2::options::SetInfiniteGauge(gauge);
+                el::options::SetInfiniteGauge(gauge);
             EndRows();
         }
 #endif
@@ -2156,18 +2156,18 @@ namespace
             ImGui::Spacing();
             if (!BeginRows("cheats"))
                 return;
-            bool god = lp2::options::GodMode();
+            bool god = el::options::GodMode();
             if (RowCheck("God mode", &god, "You take no damage."))
-                lp2::options::SetGodMode(god);
-            bool oneHit = lp2::options::OneHitKills();
+                el::options::SetGodMode(god);
+            bool oneHit = el::options::OneHitKills();
             if (RowCheck("One-hit kills", &oneHit, "Enemies go down in one shot (bosses take more)."))
-                lp2::options::SetOneHitKills(oneHit);
-            bool tequila = lp2::options::InfiniteTequila();
+                el::options::SetOneHitKills(oneHit);
+            bool tequila = el::options::InfiniteTequila();
             if (RowCheck("Infinite Tequila Time", &tequila, "The slow-motion meter never runs out."))
-                lp2::options::SetInfiniteTequila(tequila);
-            bool bombs = lp2::options::FastBombs();
+                el::options::SetInfiniteTequila(tequila);
+            bool bombs = el::options::FastBombs();
             if (RowCheck("Fast Tequila Bombs", &bombs, "The Tequila Bomb meter fills after a few stars."))
-                lp2::options::SetFastBombs(bombs);
+                el::options::SetFastBombs(bombs);
             EndRows();
         }
 #endif
@@ -2217,7 +2217,7 @@ namespace
             }
             s_settingsShown = true;
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            bool visible = ImGui::Begin("Lost Planet 2 Recompiled###settings", &open,
+            bool visible = ImGui::Begin("Eat Lead Recompiled###settings", &open,
                                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar();
@@ -2284,11 +2284,11 @@ namespace
                                                               ImVec2(at.x, at.y + ts * 0.95f), IM_COL32(250, 252, 252, 255),
                                                               IM_COL32(128, 136, 140, 255));
                 // The white tab at the right: the version and the close cross.
-                float tabH = em * 1.7f, vs = em * 0.78f, vw = Measure(TitleFont(), vs, LP2_VERSION).x, close = em * 1.9f;
+                float tabH = em * 1.7f, vs = em * 0.78f, vw = Measure(TitleFont(), vs, EL_VERSION).x, close = em * 1.9f;
                 float left = we.x - close - vw - em * 1.2f - tabH * 0.6f, bottom = lineY - 4 * u, top = bottom - tabH;
                 ImVec2 q[4] = { ImVec2(left, bottom), ImVec2(left + tabH, top), ImVec2(we.x, top), ImVec2(we.x, bottom) };
                 dl->AddConvexPolyFilled(q, 4, IM_COL32(226, 230, 231, 255));
-                dl->AddText(TitleFont(), vs, ImVec2(we.x - close - vw, top + (tabH - vs) * 0.5f), IM_COL32(40, 46, 48, 255), LP2_VERSION);
+                dl->AddText(TitleFont(), vs, ImVec2(we.x - close - vw, top + (tabH - vs) * 0.5f), IM_COL32(40, 46, 48, 255), EL_VERSION);
                 ImGui::SetCursorScreenPos(ImVec2(we.x - close, top));
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                 if (ImGui::InvisibleButton("##close", ImVec2(close, tabH)))
@@ -2469,14 +2469,14 @@ namespace
             Stop(1);
             ImGui::SameLine(0, em * 0.6f);
             if (CutButton("Quit to desktop", true))
-                ImGui::OpenPopup("Quit Lost Planet 2?");
+                ImGui::OpenPopup("Quit Eat Lead?");
             Stop(2);
             s_stopCount = s_stopNow + 1;
             s_stopWant = -1;
             {
-                int prompts = lp2::options::ButtonPrompts();   // 0 automatic, 2 PlayStation
+                int prompts = el::options::ButtonPrompts();   // 0 automatic, 2 PlayStation
                 bool pad = false, ps = prompts == 2;
-                for (auto& name : lp2::ConnectedControllers())
+                for (auto& name : el::ConnectedControllers())
                     if (!name.empty())
                     {
                         pad = true;
@@ -2528,7 +2528,7 @@ namespace
                 ImGui::Spacing();
                 if (CutButton("Reset"))
                 {
-                    lp2::options::ResetDefaults();
+                    el::options::ResetDefaults();
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
@@ -2545,7 +2545,7 @@ namespace
                 ImGui::Spacing();
                 if (CutButton("Apply"))
                 {
-                    lp2::options::ApplyHandheldPreset();
+                    el::options::ApplyHandheldPreset();
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
@@ -2553,23 +2553,23 @@ namespace
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            if (ImGui::BeginPopupModal("Quit Lost Planet 2?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            if (ImGui::BeginPopupModal("Quit Eat Lead?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
             {
                 Brackets();
                 ImGui::TextUnformatted("Progress since the last checkpoint will be lost.");
                 ImGui::Spacing();
                 if (CutButton("Quit", true))
                 {
-                    lp2::renderer_host::Log("Quit to desktop (settings)");
-                    lp2::renderer_host::ExitProcess();
+                    el::renderer_host::Log("Quit to desktop (settings)");
+                    el::renderer_host::ExitProcess();
                 }
                 ImGui::SameLine();
                 if (CutButton("Cancel"))
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            // LP2_MENU_TRACE=1: log where the cursor is whenever it moves (tests).
-            static const bool trace = std::getenv("LP2_MENU_TRACE") != nullptr;
+            // EL_MENU_TRACE=1: log where the cursor is whenever it moves (tests).
+            static const bool trace = std::getenv("EL_MENU_TRACE") != nullptr;
             if (trace)
             {
                 static std::string before;
@@ -2579,7 +2579,7 @@ namespace
                                    : s_stopOn >= 0 ? "line " + std::to_string(s_stopOn) + "." + std::to_string(s_colOn)
                                    : ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) ? std::string("pop-up") : std::string("elsewhere"));
                 if (now != before)
-                    lp2::renderer_host::Log(("F1 cursor: " + now).c_str());
+                    el::renderer_host::Log(("F1 cursor: " + now).c_str());
                 before = now;
             }
             ImGui::End();
@@ -2597,8 +2597,8 @@ namespace
     {
         if (!s_imgui)
             return;
-        if (!s_overlay && (lp2::textentry::Active() || s_overlayOpen || lp2::options::ShowFps() || PopupPending() || s_quitHold >= 0 ||
-                           lp2::photo::Active() || !lp2::photo::Toast().empty()))
+        if (!s_overlay && (el::textentry::Active() || s_overlayOpen || el::options::ShowFps() || PopupPending() || s_quitHold >= 0 ||
+                           el::photo::Active() || !el::photo::Toast().empty()))
             s_overlay = new OverlayDialog(s_imgui.get());
     }
 
@@ -2609,7 +2609,7 @@ namespace
         s_immediateDrawer = s_graphics->provider()->CreateImmediateDrawer();
         if (!s_immediateDrawer)
         {
-            lp2::renderer_host::Log("Renderer: no immediate drawer - settings overlay unavailable");
+            el::renderer_host::Log("Renderer: no immediate drawer - settings overlay unavailable");
             return;
         }
         s_immediateDrawer->SetPresenter(presenter);
@@ -2617,7 +2617,7 @@ namespace
         LoadOverlayFonts(s_imgui->GetIO());   // before the font texture is built
         s_imgui->SetPresenterAndImmediateDrawer(presenter, s_immediateDrawer.get());
         ApplyPostProcessing();
-        if (lp2::options::Fullscreen())
+        if (el::options::Fullscreen())
             s_window->app->CallInUIThreadDeferred([] { s_window->window->SetFullscreen(true); });
         UpdateOverlay();
     }
@@ -2626,10 +2626,10 @@ namespace
     // F8 burst capture: every newly presented frame for the next 48 frames, kept in
     // memory while capturing (so saving doesn't slow the capture), then written as
 
-    // LP2_PASS_PROBE_AT=<seconds>: at that time, switch off each drawing pass
+    // EL_PASS_PROBE_AT=<seconds>: at that time, switch off each drawing pass
     // (by shader) in turn for a few frames and measure the centre column of the
     // picture - for the dark line down the middle at 1440p / 4K. One line per
-    // pass in lostplanet2.log ("PASS PROBE: ..."); the pass whose removal takes the
+    // pass in eatlead.log ("PASS PROBE: ..."); the pass whose removal takes the
     // line away is the one that makes it. Stand still while it runs (~20 s).
     struct ProbeMetric { double centre = 0, control = 0, mean = 0; bool ok = false; };
 
@@ -2664,9 +2664,9 @@ namespace
         auto* cp = s_graphics ? s_graphics->command_processor() : nullptr;
         if (!cp)
             return;
-        uint32_t start = cp->lp2_swap_count();
+        uint32_t start = cp->el_swap_count();
         auto t0 = std::chrono::steady_clock::now();
-        while (cp->lp2_swap_count() - start < n && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2))
+        while (cp->el_swap_count() - start < n && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2))
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
@@ -2674,40 +2674,40 @@ namespace
     {
         char text[256];
         {
-            std::lock_guard lock(xe::gpu::lp2_shaders_lock);
-            xe::gpu::lp2_shaders_seen.clear();
+            std::lock_guard lock(xe::gpu::el_shaders_lock);
+            xe::gpu::el_shaders_seen.clear();
         }
-        xe::gpu::lp2_collect_shaders = true;
+        xe::gpu::el_collect_shaders = true;
         WaitSwaps(3);
-        xe::gpu::lp2_collect_shaders = false;
+        xe::gpu::el_collect_shaders = false;
         std::vector<std::pair<uint64_t, uint32_t>> shaders;
         {
-            std::lock_guard lock(xe::gpu::lp2_shaders_lock);
-            shaders.assign(xe::gpu::lp2_shaders_seen.begin(), xe::gpu::lp2_shaders_seen.end());
+            std::lock_guard lock(xe::gpu::el_shaders_lock);
+            shaders.assign(xe::gpu::el_shaders_seen.begin(), xe::gpu::el_shaders_seen.end());
         }
         std::snprintf(text, sizeof(text), "PASS PROBE: %zu shaders in use", shaders.size());
-        lp2::renderer_host::Log(text);
+        el::renderer_host::Log(text);
         for (int i = 0; i < 3; i++)
         {
             WaitSwaps(2);
             ProbeMetric m = MeasureCentre();
             std::snprintf(text, sizeof(text), "PASS PROBE: nothing skipped: centre %.2f (control %.2f, brightness %.0f)",
                           m.centre, m.control, m.mean);
-            lp2::renderer_host::Log(text);
+            el::renderer_host::Log(text);
         }
         for (auto& [hash, count] : shaders)
         {
-            xe::gpu::lp2_skip_shader = hash;
+            xe::gpu::el_skip_shader = hash;
             WaitSwaps(4);
             ProbeMetric m = MeasureCentre();
-            xe::gpu::lp2_skip_shader = 0;
+            xe::gpu::el_skip_shader = 0;
             std::snprintf(text, sizeof(text),
                           "PASS PROBE: skip %016llX (%u draws in 3 frames): centre %.2f (control %.2f, brightness %.0f)",
                           (unsigned long long)hash, count, m.centre, m.control, m.mean);
-            lp2::renderer_host::Log(text);
+            el::renderer_host::Log(text);
             WaitSwaps(2);
         }
-        lp2::renderer_host::Log("PASS PROBE: done");
+        el::renderer_host::Log("PASS PROBE: done");
     }
 
     // frames/burst_<run>_<index>_swap<count>.png.
@@ -2718,17 +2718,17 @@ namespace
         static int run = 0;
         run++;
         struct Shot { uint32_t swap; xe::ui::RawImage image; };
-        lp2::renderer_host::StartWatchTrace();
+        el::renderer_host::StartWatchTrace();
         std::vector<Shot> shots;
         uint32_t last = 0xFFFFFFFF;
-        // LP2_BURST_FRAMES=<n> (default 48) and LP2_BURST_SCALE=<1..4> (each
+        // EL_BURST_FRAMES=<n> (default 48) and EL_BURST_SCALE=<1..4> (each
         // frame shrunk by that factor, so a long burst at 4K fits in memory:
         // 360 frames at 2 = 1920x1080, about 3 GB while capturing).
         size_t wantFrames = 48;
-        if (const char* v = std::getenv("LP2_BURST_FRAMES"))
+        if (const char* v = std::getenv("EL_BURST_FRAMES"))
             wantFrames = std::clamp<size_t>(size_t(std::atoi(v)), 1, 2000);
         uint32_t scale = 1;
-        if (const char* v = std::getenv("LP2_BURST_SCALE"))
+        if (const char* v = std::getenv("EL_BURST_SCALE"))
             scale = std::clamp<uint32_t>(uint32_t(std::atoi(v)), 1, 4);
         auto start = std::chrono::steady_clock::now();
         auto limit = std::chrono::seconds(10 + wantFrames / 15);
@@ -2736,14 +2736,14 @@ namespace
         {
             auto* cp = s_graphics ? s_graphics->command_processor() : nullptr;
             xe::ui::Presenter* presenter = s_graphics ? s_graphics->presenter() : nullptr;
-            uint32_t swap = cp ? cp->lp2_swap_count() : 0;
+            uint32_t swap = cp ? cp->el_swap_count() : 0;
             if (!presenter || swap == last)
             {
                 std::this_thread::sleep_for(std::chrono::microseconds(500));
                 continue;
             }
             last = swap;
-            lp2::renderer_host::TraceEvent('C', swap, uint32_t(shots.size()));
+            el::renderer_host::TraceEvent('C', swap, uint32_t(shots.size()));
             Shot shot{ swap, {} };
             if (presenter->CaptureGuestOutput(shot.image) && shot.image.width)
             {
@@ -2780,7 +2780,7 @@ namespace
         {
             char traceName[64];
             std::snprintf(traceName, sizeof(traceName), "frames/burst_%d_trace.txt", run);
-            lp2::renderer_host::StopWatchTrace(traceName);
+            el::renderer_host::StopWatchTrace(traceName);
         }
         for (size_t i = 0; i < shots.size(); i++)
         {
@@ -2796,19 +2796,19 @@ namespace
         }
         char text[128];
         std::snprintf(text, sizeof(text), "Renderer: F8 burst %d: saved %zu frames to frames\\burst_%d_*.png", run, shots.size(), run);
-        lp2::renderer_host::Log(text);
+        el::renderer_host::Log(text);
         s_burstRunning = false;
     }
 
     // Snapshots of the guest output (what the GPU produced, before the window):
-    // with LP2_SNAPSHOTS=1, one every 5 s for the first 2 minutes into "frames/", each logged
+    // with EL_SNAPSHOTS=1, one every 5 s for the first 2 minutes into "frames/", each logged
     // with its average brightness, to tell rendering problems from presentation
-    // problems. LP2_DUMP_FRAMES=<folder> / LP2_DUMP_INTERVAL=<ms> dump continuously.
+    // problems. EL_DUMP_FRAMES=<folder> / EL_DUMP_INTERVAL=<ms> dump continuously.
     void DumpThread(void*)
     {
-        const char* env = std::getenv("LP2_DUMP_FRAMES");
+        const char* env = std::getenv("EL_DUMP_FRAMES");
         std::filesystem::path dir = env ? env : "frames";
-        int interval = std::getenv("LP2_DUMP_INTERVAL") ? std::atoi(std::getenv("LP2_DUMP_INTERVAL")) : (env ? 1000 : 5000);
+        int interval = std::getenv("EL_DUMP_INTERVAL") ? std::atoi(std::getenv("EL_DUMP_INTERVAL")) : (env ? 1000 : 5000);
         int limit = env ? 1 << 30 : 24;
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -2821,7 +2821,7 @@ namespace
             {
                 char text[96];
                 std::snprintf(text, sizeof(text), "Renderer: snapshot %d: no guest output yet", n);
-                lp2::renderer_host::Log(text);
+                el::renderer_host::Log(text);
                 continue;
             }
             char name[64];
@@ -2844,7 +2844,7 @@ namespace
             }
             if (f)
                 std::fclose(f);
-            if (const char* probe = std::getenv("LP2_PROBE_PHYS"))  // "addr:len,addr:len" (hex)
+            if (const char* probe = std::getenv("EL_PROBE_PHYS"))  // "addr:len,addr:len" (hex)
             {
                 std::string spec(probe);
                 for (size_t p = 0; p < spec.size();)
@@ -2855,7 +2855,7 @@ namespace
                     std::sscanf(spec.substr(p, e - p).c_str(), "%x:%x", &a, &l);
                     uint64_t t = 0; unsigned nz = 0;
                     for (unsigned i = 0; i < l; i++) { uint8_t b = s_memory->TranslatePhysical(a)[i]; t += b; nz += b != 0; }
-                    if (std::getenv("LP2_PROBE_SAVE"))
+                    if (std::getenv("EL_PROBE_SAVE"))
                     {
                         char fn[64];
                         std::snprintf(fn, sizeof(fn), "probe_%08X_%d.bin", a, n);
@@ -2867,50 +2867,50 @@ namespace
                     }
                     char line[160];
                     std::snprintf(line, sizeof(line), "Renderer: probe %08X+%X: sum %llu, nonzero bytes %u", a, l, (unsigned long long)t, nz);
-                    lp2::renderer_host::Log(line);
+                    el::renderer_host::Log(line);
                     p = e + 1;
                 }
             }
-            if (std::getenv("LP2_PROBE_FETCH"))
+            if (std::getenv("EL_PROBE_FETCH"))
             {
                 auto& r = s_graphics->register_file()->values;
                 char line[200];
                 std::snprintf(line, sizeof(line), "Renderer: RB_COLOR_MASK %08X RB_COLOR_INFO %08X RB_BLENDCONTROL0 %08X RB_COLORCONTROL %08X RB_MODECONTROL %08X SQ_PS_CONST %08X",
                               r[0x2104], r[0x2001], r[0x2201], r[0x2202], r[0x2208], r[0x2181]);
-                lp2::renderer_host::Log(line);
+                el::renderer_host::Log(line);
             }
-            if (std::getenv("LP2_PROBE_FETCH"))
+            if (std::getenv("EL_PROBE_FETCH"))
                 for (uint32_t c : { 0u, 1u, 2u, 3u, 254u, 255u })
                 {
                     const float* v = reinterpret_cast<const float*>(&s_graphics->register_file()->values[0x4000 + (256 + c) * 4]);
                     char line[160];
                     std::snprintf(line, sizeof(line), "Renderer: ps c%u = %g %g %g %g", c, v[0], v[1], v[2], v[3]);
-                    lp2::renderer_host::Log(line);
+                    el::renderer_host::Log(line);
                 }
-            if (std::getenv("LP2_PROBE_FETCH"))
+            if (std::getenv("EL_PROBE_FETCH"))
                 for (uint32_t t = 0; t < 4; t++)
                 {
                     const uint32_t* v = &s_graphics->register_file()->values[0x4800 + t * 6];
                     char line[160];
                     std::snprintf(line, sizeof(line), "Renderer: tf%u = %08X %08X %08X %08X %08X %08X", t, v[0], v[1], v[2], v[3], v[4], v[5]);
-                    lp2::renderer_host::Log(line);
+                    el::renderer_host::Log(line);
                 }
             char text[160];
             std::snprintf(text, sizeof(text), "Renderer: snapshot %d: %ux%u guest output, average brightness %.1f/255 (%s)", n,
                           image.width, image.height, double(sum) / (3.0 * image.width * image.height),
                           (dir / name).string().c_str());
-            lp2::renderer_host::Log(text);
+            el::renderer_host::Log(text);
         }
     }
 }
 
-namespace lp2::prompts
+namespace el::prompts
 {
     bool ReplaceTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba);
 }
 
-namespace lp2::renderer
+namespace el::renderer
 {
     bool DecodePng(const std::vector<uint8_t>& png, int& w, int& h, std::vector<uint8_t>& rgba)
     {
@@ -2925,7 +2925,7 @@ namespace lp2::renderer
 
     bool Enabled()
     {
-        const char* e = std::getenv("LP2_RENDERER");
+        const char* e = std::getenv("EL_RENDERER");
         return !(e && e[0] == '0');
     }
 
@@ -2940,24 +2940,24 @@ namespace lp2::renderer
         // (WET and Fracture - its button icons are textures in memory too, see
         // prompts.cpp. Not Conan: nothing to redraw there, and the check costs a
         // few percent of the GPU thread's time on every draw.)
-        if (GAME_WET || GAME_FR || (GAME_JWSH && std::getenv("LP2_DUMP_UI_TEXTURES")))
-        xe::gpu::lp2_texture_seen = [](uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h,
+        if (GAME_WET || GAME_FR || (GAME_JWSH && std::getenv("EL_DUMP_UI_TEXTURES")))
+        xe::gpu::el_texture_seen = [](uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h,
                                        bool tiled, uint32_t endian, uint32_t pitch, uint32_t mipPhys,
                                        uint8_t* mipData, uint32_t mipSize, uint32_t baseSize) {
-            lp2::renderer_host::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch, mipPhys, mipData,
+            el::renderer_host::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch, mipPhys, mipData,
                                                  mipSize, baseSize);
         };
         if (GAME_JWSH || GAME_LP2)
-            xe::gpu::lp2_texture_replace = [](uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian,
+            xe::gpu::el_texture_replace = [](uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian,
                                                uint32_t pitch, const uint8_t* data, uint32_t& scale,
                                                std::vector<uint8_t>* rgba) {
-                return lp2::prompts::ReplaceTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
+                return el::prompts::ReplaceTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
             };
         if (s_running)
             return true;
         cvars::log_to_stdout = false;
         {
-            // The last run's GPU log is kept as xenia_gpu_prev.log (as lostplanet2.log).
+            // The last run's GPU log is kept as xenia_gpu_prev.log (as eatlead.log).
             std::error_code ec;
             if (std::filesystem::exists("xenia_gpu.log", ec))
                 std::filesystem::rename("xenia_gpu.log", "xenia_gpu_prev.log", ec);
@@ -2965,7 +2965,7 @@ namespace lp2::renderer
         cvars::log_file = "xenia_gpu.log";
         // Present from the window's thread on WM_PAINT (Xenia's most conservative mode).
         cvars::host_present_from_non_ui_thread = false;
-        if (const char* dir = std::getenv("LP2_DUMP_SHADERS"))
+        if (const char* dir = std::getenv("EL_DUMP_SHADERS"))
             cvars::dump_shaders = dir;
         // Warnings and errors only by default: at the info level Xenia logs every
         // texture upload and shader, megabytes a minute.
@@ -2980,27 +2980,27 @@ namespace lp2::renderer
         cvars::gpu_allow_invalid_fetch_constants = (GAME_FNC || GAME_DS || GAME_FR);
         // EDRAM emulation: render targets (Xenia's default on NVIDIA/AMD) or
         // rasterizer-ordered views, which need no render target copies.
-#if LP2_HAVE_D3D12
-        cvars::render_target_path_d3d12 = lp2::options::Rov() ? "rov" : "";
-        if (const char* path = std::getenv("LP2_RENDER_PATH"))
+#if EL_HAVE_D3D12
+        cvars::render_target_path_d3d12 = el::options::Rov() ? "rov" : "";
+        if (const char* path = std::getenv("EL_RENDER_PATH"))
             cvars::render_target_path_d3d12 = path;
 #endif
         // V-Sync option: no tearing (otherwise frames are shown at once, for VRR).
-#if LP2_HAVE_D3D12
-        cvars::d3d12_allow_variable_refresh_rate_and_tearing = !lp2::options::Vsync();
+#if EL_HAVE_D3D12
+        cvars::d3d12_allow_variable_refresh_rate_and_tearing = !el::options::Vsync();
 #endif
-        cvars::vulkan_allow_present_mode_immediate = !lp2::options::Vsync();
+        cvars::vulkan_allow_present_mode_immediate = !el::options::Vsync();
         // Widescreen: the 16:9 frame is shown stretched across the wider screen
         // (with the game's view widened to match), so render more columns to keep
         // it sharp: X scale = Y scale x how much wider than 16:9 the screen is.
-        if (float wide = ScreenAspect() / (16.0f / 9.0f); lp2::options::Widescreen() && wide > 1.01f)
+        if (float wide = ScreenAspect() / (16.0f / 9.0f); el::options::Widescreen() && wide > 1.01f)
         {
             int x = int(std::ceil(float(s_resolutionScale) * wide - 0.1f));
             cvars::draw_resolution_scale_x = std::clamp(x, int(s_resolutionScale), 6);
             char text[128];
             std::snprintf(text, sizeof(text), "Renderer: widescreen %.2f:1 - rendering at %dx%d", ScreenAspect(),
                           1280 * cvars::draw_resolution_scale_x, 720 * cvars::draw_resolution_scale_y);
-            lp2::renderer_host::Log(text);
+            el::renderer_host::Log(text);
         }
         // Texture memory: Xenia's defaults (384 MB soft, 768 MB hard) are for 720p;
         // at 1440p / 4K the render-to-texture targets grow with the scale squared
@@ -3020,14 +3020,14 @@ namespace lp2::renderer
                           "Renderer: %s, %llu MB video memory (%llu MB available to the game); texture cache %u / %u MB",
                           gpu.found ? gpu.name.c_str() : "graphics card unknown", (unsigned long long)gpu.dedicatedMB,
                           (unsigned long long)gpu.budgetMB, soft, hard);
-            lp2::renderer_host::Log(text);
+            el::renderer_host::Log(text);
         }
-        if (const char* level = std::getenv("LP2_GPU_LOG_LEVEL"))
+        if (const char* level = std::getenv("EL_GPU_LOG_LEVEL"))
             cvars::log_level = std::atoi(level);
         xe::InitializeLogging("xenia_gpu");
-        // LP2_CVARS="name=value;name=value": any of Xenia's settings, for testing
+        // EL_CVARS="name=value;name=value": any of Xenia's settings, for testing
         // (values as in a Xenia config file: true, 2, "text").
-        if (const char* list = std::getenv("LP2_CVARS"))
+        if (const char* list = std::getenv("EL_CVARS"))
         {
             std::string toml(list);
             for (auto& ch : toml)
@@ -3043,15 +3043,15 @@ namespace lp2::renderer
                     if (cvar::ConfigVars && it != cvar::ConfigVars->end())
                     {
                         it->second->LoadConfigValue(value);
-                        lp2::renderer_host::Log(("LP2_CVARS: " + name + " = " + it->second->config_value()).c_str());
+                        el::renderer_host::Log(("EL_CVARS: " + name + " = " + it->second->config_value()).c_str());
                     }
                     else
-                        lp2::renderer_host::Log(("LP2_CVARS: no setting called " + name).c_str());
+                        el::renderer_host::Log(("EL_CVARS: no setting called " + name).c_str());
                 }
             }
             catch (const std::exception& e)
             {
-                lp2::renderer_host::Log((std::string("LP2_CVARS: couldn't read it: ") + e.what()).c_str());
+                el::renderer_host::Log((std::string("EL_CVARS: couldn't read it: ") + e.what()).c_str());
             }
         }
 
@@ -3067,113 +3067,113 @@ namespace lp2::renderer
         // middle of a wider screen. No border rectangles here. Film grain stays
         // at 100% (the film_grain option is off for Fracture), so its
         // constant isn't touched.
-        xe::gpu::lp2_grain_ps_hash = 0x029708117BD45251ull;
-        xe::gpu::lp2_border_ps_hash = 1;   // (none)
+        xe::gpu::el_grain_ps_hash = 0x029708117BD45251ull;
+        xe::gpu::el_border_ps_hash = 1;   // (none)
 #endif
 #if GAME_FR
         // Fracture's final composite (F9 trace in play, 2026-12-05): the opaque
         // full-screen pass that combines the 1280x720 scene, the bloom and the
         // colour-grading lookup into the frame. The draws after it in a frame
         // are the HUD (the reload reticle first), kept 16:9 in the middle of a
-        // wider screen by "HUD in the middle". No border rectangles. LP2_GRAIN_PS
+        // wider screen by "HUD in the middle". No border rectangles. EL_GRAIN_PS
         // below still overrides it for testing.
-        xe::gpu::lp2_grain_ps_hash = 0x06E3D217F7E3183Cull;
-        xe::gpu::lp2_border_ps_hash = 1;
+        xe::gpu::el_grain_ps_hash = 0x06E3D217F7E3183Cull;
+        xe::gpu::el_border_ps_hash = 1;
 #endif
-        // Diagnostics: LP2_SKIP_SHADER=<hash> never draws that shader (as the
+        // Diagnostics: EL_SKIP_SHADER=<hash> never draws that shader (as the
         // Shift+F9 pass probe does one at a time), e.g. to see behind a layer.
-        if (const char* v = std::getenv("LP2_SKIP_SHADER"))
-            xe::gpu::lp2_skip_shader = std::strtoull(v, nullptr, 16);
+        if (const char* v = std::getenv("EL_SKIP_SHADER"))
+            xe::gpu::el_skip_shader = std::strtoull(v, nullptr, 16);
         // Diagnostics: which shader / constant the film grain slider scales.
-        if (const char* v = std::getenv("LP2_GRAIN_PS"))
-            xe::gpu::lp2_grain_ps_hash = std::strtoull(v, nullptr, 16);
-        if (const char* v = std::getenv("LP2_GRAIN_CONST"))   // "<constant><component>", e.g. 14x
+        if (const char* v = std::getenv("EL_GRAIN_PS"))
+            xe::gpu::el_grain_ps_hash = std::strtoull(v, nullptr, 16);
+        if (const char* v = std::getenv("EL_GRAIN_CONST"))   // "<constant><component>", e.g. 14x
         {
             uint32_t c = uint32_t(std::atoi(v));
             const char* comp = v;
             while (*comp >= '0' && *comp <= '9')
                 comp++;
             uint32_t k = *comp == 'y' ? 1 : *comp == 'z' ? 2 : *comp == 'w' ? 3 : 0;
-            xe::gpu::lp2_grain_const = (256 + c) * 4 + k;
+            xe::gpu::el_grain_const = (256 + c) * 4 + k;
         }
-        xe::gpu::lp2_film_grain = float(options::FilmGrain()) / 100.0f;
-        xe::gpu::lp2_force_aniso = options::AnisotropicFiltering();
-#if LP2_HAVE_D3D12
-        xe::gpu::d3d12::lp2_async_pipelines = options::AsyncShaders();
-        xe::gpu::d3d12::lp2_refresh_memory_every_frame = options::RefreshGpuMemory();
+        xe::gpu::el_film_grain = float(options::FilmGrain()) / 100.0f;
+        xe::gpu::el_force_aniso = options::AnisotropicFiltering();
+#if EL_HAVE_D3D12
+        xe::gpu::d3d12::el_async_pipelines = options::AsyncShaders();
+        xe::gpu::d3d12::el_refresh_memory_every_frame = options::RefreshGpuMemory();
         // Render-to-texture results the CPU reads (Fracture recolours
         // fighters' clothing on the GPU, then reads it): read back into guest
-        // memory. LP2_READBACK_RESOLVE=0/1 overrides.
+        // memory. EL_READBACK_RESOLVE=0/1 overrides.
         {
             // Fracture turns it on only while it recolours kit (fnc_game.cpp):
             // reading every resolve back corrupted game memory now and then.
             int readback = 0;
-            if (const char* v = std::getenv("LP2_READBACK_RESOLVE"))
+            if (const char* v = std::getenv("EL_READBACK_RESOLVE"))
                 readback = std::atoi(v);
-            xe::gpu::d3d12::lp2_readback_resolve = readback;
+            xe::gpu::d3d12::el_readback_resolve = readback;
         }
         // Occlusion queries: Xenia answers them with a fixed sample count.
-        // LP2_OCCLUSION_SAMPLES=<n> sets it (diagnostics: the Fracture camera).
-        if (const char* v = std::getenv("LP2_OCCLUSION_SAMPLES"))
+        // EL_OCCLUSION_SAMPLES=<n> sets it (diagnostics: the Fracture camera).
+        if (const char* v = std::getenv("EL_OCCLUSION_SAMPLES"))
             cvars::query_occlusion_fake_sample_count = std::atoi(v);
         // Fracture's camera decides where to go from occlusion queries (how
         // much of each fighter it can see): with a fixed answer it swung out to
         // the crowd near the ropes. They're measured on the host GPU instead
-        // (D3D12; LP2_REAL_OCCLUSION=0/1 overrides).
+        // (D3D12; EL_REAL_OCCLUSION=0/1 overrides).
         // Fracture's shadow maps are 24-bit float depth: converted from the
         // host's 32-bit depth only at resolve time, characters' self-shadowing
         // flickered (worse with resolution scaling). Rounded to the guest's
-        // precision in the pixel shaders instead. LP2_DEPTH24_PS=0/1 overrides.
+        // precision in the pixel shaders instead. EL_DEPTH24_PS=0/1 overrides.
         {
             // (Fight Night and Dark Sector; Fracture uses Xenia's default - these
             // settings were copied over from Fight Night.)
             bool ps = GAME_FNC || GAME_DS;
-            if (const char* v = std::getenv("LP2_DEPTH24_PS"))
+            if (const char* v = std::getenv("EL_DEPTH24_PS"))
                 ps = std::atoi(v) != 0;
             cvars::depth_float24_convert_in_pixel_shader = ps;
-            // Rounding to nearest (LP2_DEPTH24_ROUND=1) eased the last flicker
+            // Rounding to nearest (EL_DEPTH24_ROUND=1) eased the last flicker
             // on necks at 4K but broke the camera again (its visibility checks
             // came back 0 more often): truncated, as Xenia does by default.
             bool round = false;
-            if (const char* v = std::getenv("LP2_DEPTH24_ROUND"))
+            if (const char* v = std::getenv("EL_DEPTH24_ROUND"))
                 round = std::atoi(v) != 0;
             cvars::depth_float24_round = round;
         }
         // As FNC Reborn (another Fracture port) sets it: Fracture's 2x MSAA
         // emulated with 4x samples rather than the host's own 2x pattern.
-        // LP2_NATIVE_2X_MSAA=0/1 overrides.
+        // EL_NATIVE_2X_MSAA=0/1 overrides.
         if (GAME_FNC || GAME_DS)   // Fracture: Xenia's default
             cvars::native_2x_msaa = false;
-        xe::gpu::lp2_rt_no_edram_wrap = GAME_FNC || GAME_DS;   // Fracture: Xenia's default
-        if (const char* v = std::getenv("LP2_RT_NO_EDRAM_WRAP"))
-            xe::gpu::lp2_rt_no_edram_wrap = std::atoi(v) != 0;
-        if (const char* v = std::getenv("LP2_NATIVE_2X_MSAA"))
+        xe::gpu::el_rt_no_edram_wrap = GAME_FNC || GAME_DS;   // Fracture: Xenia's default
+        if (const char* v = std::getenv("EL_RT_NO_EDRAM_WRAP"))
+            xe::gpu::el_rt_no_edram_wrap = std::atoi(v) != 0;
+        if (const char* v = std::getenv("EL_NATIVE_2X_MSAA"))
             cvars::native_2x_msaa = std::atoi(v) != 0;
         // Not Fracture: it uses Xenia's fixed answer, as Xenia does (the setting
         // had been copied from Fight Night, whose camera needs it).
-        xe::gpu::lp2_real_occlusion = GAME_FNC || GAME_DS;
-        if (const char* v = std::getenv("LP2_REAL_OCCLUSION"))
-            xe::gpu::lp2_real_occlusion = std::atoi(v);
+        xe::gpu::el_real_occlusion = GAME_FNC || GAME_DS;
+        if (const char* v = std::getenv("EL_REAL_OCCLUSION"))
+            xe::gpu::el_real_occlusion = std::atoi(v);
         // Skipping render target copies back to an unchanged target: right for
         // WET, but in Conan, with resolution scaling, it now and then shows a
         // stale (black) frame - about once a second.
-        xe::gpu::lp2_rt_copy_skip = GAME_WET;
-        xe::gpu::d3d12::lp2_brightness = options::Brightness();
-        xe::gpu::d3d12::lp2_contrast = options::Contrast();
-        xe::gpu::d3d12::lp2_gamma = options::Gamma();
-        xe::gpu::d3d12::lp2_saturation = options::Saturation();
-        xe::gpu::d3d12::lp2_screen_filter = options::ScreenFilter();
-        xe::gpu::d3d12::lp2_screen_filter_strength = options::ScreenFilterStrength();
-        xe::gpu::d3d12::lp2_preload_pipelines = options::ShaderPreload();
+        xe::gpu::el_rt_copy_skip = GAME_WET;
+        xe::gpu::d3d12::el_brightness = options::Brightness();
+        xe::gpu::d3d12::el_contrast = options::Contrast();
+        xe::gpu::d3d12::el_gamma = options::Gamma();
+        xe::gpu::d3d12::el_saturation = options::Saturation();
+        xe::gpu::d3d12::el_screen_filter = options::ScreenFilter();
+        xe::gpu::d3d12::el_screen_filter_strength = options::ScreenFilterStrength();
+        xe::gpu::d3d12::el_preload_pipelines = options::ShaderPreload();
 #endif
-        xe::gpu::lp2_gpu_progress = renderer_host::GpuProgress;
-        xe::gpu::lp2_log_hook = [](const char* text) { renderer_host::Log(text); };
-        xe::gpu::lp2_register_sync_hook = [] { renderer_host::RequestRegisterSync(); };
+        xe::gpu::el_gpu_progress = renderer_host::GpuProgress;
+        xe::gpu::el_log_hook = [](const char* text) { renderer_host::Log(text); };
+        xe::gpu::el_register_sync_hook = [] { renderer_host::RequestRegisterSync(); };
         s_processor = std::make_unique<xe::cpu::Processor>(s_memory.get());
         s_kernel = std::make_unique<xe::kernel::KernelState>(titleId);
         xe::ui::WindowedAppContext* appContext = nullptr;
 #if XE_PLATFORM_WIN32
-        if (!std::getenv("LP2_HEADLESS"))
+        if (!std::getenv("EL_HEADLESS"))
         {
             s_window = new GameWindow();
             if (s_window->Open())
@@ -3182,12 +3182,12 @@ namespace lp2::renderer
                 renderer_host::Log("Renderer: could not open the game window; running without one");
         }
 #endif
-        // LP2_GPU=d3d12 | vulkan. Direct3D 12 is Xenia's most complete backend and
+        // EL_GPU=d3d12 | vulkan. Direct3D 12 is Xenia's most complete backend and
         // the default on Windows; Vulkan is the fallback (and the only one on Linux).
-        std::string want = std::getenv("LP2_GPU") ? std::getenv("LP2_GPU") : "";
+        std::string want = std::getenv("EL_GPU") ? std::getenv("EL_GPU") : "";
         for (auto& ch : want) ch = char(std::tolower((unsigned char)ch));
         xe::X_STATUS status = xe::X_STATUS(0xC0000001);
-#if LP2_HAVE_D3D12
+#if EL_HAVE_D3D12
         if (want != "vulkan")
         {
             s_backend = "Direct3D 12";
@@ -3234,17 +3234,17 @@ namespace lp2::renderer
             s_graphics->InitializeShaderStorage(std::filesystem::path(s_shaderCacheRoot), titleId, true);
             double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
             bool background = false;
-#if LP2_HAVE_D3D12
-            background = xe::gpu::d3d12::lp2_async_pipelines && !xe::gpu::d3d12::lp2_preload_pipelines;
+#if EL_HAVE_D3D12
+            background = xe::gpu::d3d12::el_async_pipelines && !xe::gpu::d3d12::el_preload_pipelines;
 #endif
             std::snprintf(text, sizeof(text), "Renderer: shader cache in %s loaded in %.1f s%s", s_shaderCacheRoot.c_str(), seconds,
                           background ? " (pipelines finish building in the background: see xenia_gpu.log)" : "");
             renderer_host::Log(text);
         }
         // Guest output snapshots are for testing only: one every 5 s, written next to
-        // the exe, filled players' drives (several GB). LP2_SNAPSHOTS=1 turns on the
-        // first 2 minutes' worth, LP2_DUMP_FRAMES=<folder> dumps continuously.
-        if (std::getenv("LP2_SNAPSHOTS") || std::getenv("LP2_DUMP_FRAMES"))
+        // the exe, filled players' drives (several GB). EL_SNAPSHOTS=1 turns on the
+        // first 2 minutes' worth, EL_DUMP_FRAMES=<folder> dumps continuously.
+        if (std::getenv("EL_SNAPSHOTS") || std::getenv("EL_DUMP_FRAMES"))
             renderer_host::StartThread(DumpThread, nullptr, "Frame dump");
         return true;
     }
@@ -3271,11 +3271,11 @@ namespace lp2::renderer
     {
         if (s_graphics)
         {
-            if (std::getenv("LP2_GPU_INVALIDATE_ALL"))   // diagnostic: bypass write watches
+            if (std::getenv("EL_GPU_INVALIDATE_ALL"))   // diagnostic: bypass write watches
                 OnPhysicalWrite(0, 0x20000000);
-            // LP2_DRAW_TRACE_AT=<seconds>: trace two frames' draws at that time.
+            // EL_DRAW_TRACE_AT=<seconds>: trace two frames' draws at that time.
             static const double traceAt = [] {
-                const char* v = std::getenv("LP2_DRAW_TRACE_AT");
+                const char* v = std::getenv("EL_DRAW_TRACE_AT");
                 return v ? std::atof(v) : -1.0;
             }();
             static const auto t0 = std::chrono::steady_clock::now();
@@ -3287,7 +3287,7 @@ namespace lp2::renderer
                 RequestDrawTrace(2);
             }
             static const double probeAt = [] {
-                const char* v = std::getenv("LP2_PASS_PROBE_AT");
+                const char* v = std::getenv("EL_PASS_PROBE_AT");
                 return v ? std::atof(v) : -1.0;
             }();
             static bool probed = false;
@@ -3321,42 +3321,42 @@ namespace lp2::renderer
     {
         if (hz < 1)
             hz = 1;
-        xe::gpu::lp2_vsync_hz = uint32_t(hz + 0.5);
-        xe::gpu::lp2_vsync_period_ns = int64_t(1e9 / hz);
+        xe::gpu::el_vsync_hz = uint32_t(hz + 0.5);
+        xe::gpu::el_vsync_period_ns = int64_t(1e9 / hz);
         // One present per vblank (above 30 FPS): a late frame goes out at once
-        // instead of waiting a whole extra vblank. LP2_NO_ADAPTIVE_VBLANK=1 turns it off.
-        static const bool off = std::getenv("LP2_NO_ADAPTIVE_VBLANK") != nullptr;
+        // instead of waiting a whole extra vblank. EL_NO_ADAPTIVE_VBLANK=1 turns it off.
+        static const bool off = std::getenv("EL_NO_ADAPTIVE_VBLANK") != nullptr;
         // WET only: tuned for one vblank per frame (Conan waits for two).
-        xe::gpu::lp2_adaptive_vblank = GAME_WET && !off && lp2::options::Fps() > 30;
+        xe::gpu::el_adaptive_vblank = GAME_WET && !off && el::options::Fps() > 30;
     }
 
     void SetResolveReadback(bool on)
     {
-#if LP2_HAVE_D3D12
-        static const bool forced = std::getenv("LP2_READBACK_RESOLVE") != nullptr;
+#if EL_HAVE_D3D12
+        static const bool forced = std::getenv("EL_READBACK_RESOLVE") != nullptr;
         if (!forced)
-            xe::gpu::d3d12::lp2_readback_resolve = on ? 1 : 0;
+            xe::gpu::d3d12::el_readback_resolve = on ? 1 : 0;
 #endif
     }
 
-    uint32_t EarlyVblanks() { return xe::gpu::lp2_early_vblanks.load(std::memory_order_relaxed); }
+    uint32_t EarlyVblanks() { return xe::gpu::el_early_vblanks.load(std::memory_order_relaxed); }
 
     void SetPresentInterval(uint32_t n, double displayHz)
     {
-        xe::ui::lp2_display_period_ns = displayHz > 0 ? int64_t(1e9 / displayHz) : 0;
-        if (xe::ui::lp2_present_interval.exchange(n) == n)
+        xe::ui::el_display_period_ns = displayHz > 0 ? int64_t(1e9 / displayHz) : 0;
+        if (xe::ui::el_present_interval.exchange(n) == n)
             return;
         char text[128];
         if (n)
             std::snprintf(text, sizeof(text), "Frame pacing: each frame shown for exactly %u refreshes of the display", n);
         else
             std::snprintf(text, sizeof(text), "Frame pacing: frames presented as soon as they are ready");
-        lp2::renderer_host::Log(text);
+        el::renderer_host::Log(text);
     }
 
     bool PacingBins(int what, uint32_t bins[64])
     {
-        auto& src = what == 2 ? xe::ui::lp2_shown_refreshes : what ? xe::gpu::lp2_flip_interval_ms : xe::gpu::lp2_swap_interval_ms;
+        auto& src = what == 2 ? xe::ui::el_shown_refreshes : what ? xe::gpu::el_flip_interval_ms : xe::gpu::el_swap_interval_ms;
         for (int i = 0; i < 64; i++)
             bins[i] = src[i].load(std::memory_order_relaxed);
         return true;
@@ -3394,16 +3394,16 @@ namespace lp2::renderer
 
     bool GpuTimes(uint64_t us[8], uint64_t& frames)
     {
-        frames = xe::gpu::lp2_gpu_frames.load(std::memory_order_relaxed);
+        frames = xe::gpu::el_gpu_frames.load(std::memory_order_relaxed);
         for (int i = 0; i < 8; i++)
-            us[i] = xe::gpu::lp2_gpu_time_us[i].load(std::memory_order_relaxed);
+            us[i] = xe::gpu::el_gpu_time_us[i].load(std::memory_order_relaxed);
         return frames != 0;
     }
 
     void SetResolutionScale(uint32_t scale) { s_resolutionScale = std::clamp<uint32_t>(scale, 1, 3); }
 
     static std::atomic<uint64_t> s_gameplayViewNs{ 0 };
-    void NoteGameplayView() { s_gameplayViewNs.store(lp2::os::MonotonicNs(), std::memory_order_relaxed); }
+    void NoteGameplayView() { s_gameplayViewNs.store(el::os::MonotonicNs(), std::memory_order_relaxed); }
 
     float DisplayAspect()
     {
@@ -3412,18 +3412,18 @@ namespace lp2::renderer
 #if GAME_CONAN || GAME_DS || GAME_FR
         // Only gameplay (frames where the game's 3D camera was set up) fills the
         // wider screen; menus and movies stay 16:9.
-        bool gameplay = lp2::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < 300000000ull;
+        bool gameplay = el::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < 300000000ull;
         {
             // Diagnostics (sprint warp): when the wider view turns on and off.
             static std::atomic<int> s_last{ -1 }, s_changes{ 0 };
             if (s_last.exchange(gameplay) != int(gameplay) && s_changes.fetch_add(1) < 60)
-                lp2::renderer_host::Log(gameplay ? "Widescreen: gameplay view on" : "Widescreen: gameplay view off");
+                el::renderer_host::Log(gameplay ? "Widescreen: gameplay view on" : "Widescreen: gameplay view off");
         }
 #else
         constexpr bool gameplay = true;
 #endif
 #if XE_PLATFORM_WIN32
-        if (gameplay && lp2::options::Widescreen() && s_window && s_window->window)
+        if (gameplay && el::options::Widescreen() && s_window && s_window->window)
         {
             uint32_t ww = s_window->window->GetActualPhysicalWidth(), wh = s_window->window->GetActualPhysicalHeight();
             if (ww && wh && float(ww) / float(wh) > k169 + 0.01f)
@@ -3435,12 +3435,12 @@ namespace lp2::renderer
             }
         }
 #endif
-        xe::gpu::lp2_display_aspect_x.store(w, std::memory_order_relaxed);
-        xe::gpu::lp2_display_aspect_y.store(h, std::memory_order_relaxed);
+        xe::gpu::el_display_aspect_x.store(w, std::memory_order_relaxed);
+        xe::gpu::el_display_aspect_y.store(h, std::memory_order_relaxed);
         // The HUD (drawn after the final composite) stays 16:9 in the middle.
-        xe::gpu::lp2_hud_squeeze.store(lp2::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
+        xe::gpu::el_hud_squeeze.store(el::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
                                        std::memory_order_relaxed);
-        xe::gpu::lp2_hide_borders.store(lp2::options::HideBorders(), std::memory_order_relaxed);
+        xe::gpu::el_hide_borders.store(el::options::HideBorders(), std::memory_order_relaxed);
         return float(w) / float(h);
     }
 
@@ -3472,7 +3472,7 @@ namespace lp2::renderer
         static std::atomic<bool> s_probing{ false };
         if (!s_graphics || s_probing.exchange(true))
             return;
-        lp2::renderer_host::Log("Renderer: Shift+F9 - pass probe (skipping each shader in turn)");
+        el::renderer_host::Log("Renderer: Shift+F9 - pass probe (skipping each shader in turn)");
         os::StartThread([](void*) {
             PassProbeThread(nullptr);
             s_probing = false;
@@ -3483,8 +3483,8 @@ namespace lp2::renderer
     {
         if (!s_graphics || s_burstRunning.exchange(true))
             return;
-        lp2::renderer_host::Log("Renderer: F8 - capturing frames (LP2_BURST_FRAMES, default 48)");
-        lp2::renderer_host::StartThread(BurstThread, nullptr, "Burst capture");
+        el::renderer_host::Log("Renderer: F8 - capturing frames (EL_BURST_FRAMES, default 48)");
+        el::renderer_host::StartThread(BurstThread, nullptr, "Burst capture");
     }
 
     void RefreshOverlay()
@@ -3507,9 +3507,9 @@ namespace lp2::renderer
         if (cp && presenter)
         {
             // A frame presented after the key press (the overlay isn't in it).
-            uint32_t swap = cp->lp2_swap_count();
+            uint32_t swap = cp->el_swap_count();
             auto start = std::chrono::steady_clock::now();
-            while (cp->lp2_swap_count() == swap && std::chrono::steady_clock::now() - start < std::chrono::seconds(1))
+            while (cp->el_swap_count() == swap && std::chrono::steady_clock::now() - start < std::chrono::seconds(1))
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             ok = presenter->CaptureGuestOutput(img) && img.width;
         }
@@ -3525,7 +3525,7 @@ namespace lp2::renderer
             localtime_r(&t, &tm);
 #endif
             char name[96];
-            std::strftime(name, sizeof(name), "screenshots/LP2_%Y-%m-%d_%H-%M-%S", &tm);
+            std::strftime(name, sizeof(name), "screenshots/EL_%Y-%m-%d_%H-%M-%S", &tm);
             std::string path = name;
             for (int n = 2; std::filesystem::exists(path + ".png", ec); n++)
                 path = std::string(name) + "_" + std::to_string(n);
@@ -3537,13 +3537,13 @@ namespace lp2::renderer
             ok = stbi_write_png(path.c_str(), int(img.width), int(img.height), 3, rgb.data(), int(img.width) * 3) != 0;
             std::string shown = path;
             std::replace(shown.begin(), shown.end(), '/', '\\');
-            lp2::renderer_host::Log(((ok ? "Screenshot saved: " : "Screenshot failed: ") + shown).c_str());
-            lp2::photo::SetToast(ok ? "Screenshot saved: " + shown + " (" + std::to_string(img.width) + "x" +
+            el::renderer_host::Log(((ok ? "Screenshot saved: " : "Screenshot failed: ") + shown).c_str());
+            el::photo::SetToast(ok ? "Screenshot saved: " + shown + " (" + std::to_string(img.width) + "x" +
                                           std::to_string(img.height) + ")"
                                     : "Couldn't save the screenshot");
         }
         else
-            lp2::photo::SetToast("Couldn't capture the screenshot");
+            el::photo::SetToast("Couldn't capture the screenshot");
         s_screenshotRunning = false;
     }
 
@@ -3551,7 +3551,7 @@ namespace lp2::renderer
     {
         if (!s_graphics || s_screenshotRunning.exchange(true))
             return;
-        lp2::renderer_host::StartThread(ScreenshotThread, nullptr, "Screenshot");
+        el::renderer_host::StartThread(ScreenshotThread, nullptr, "Screenshot");
     }
 
     void SetQuitHold(float progress)
@@ -3576,10 +3576,10 @@ namespace lp2::renderer
     void ToggleOverlay()
     {
 #if XE_PLATFORM_WIN32
-        if (s_window && s_window->app && s_imgui && !lp2::textentry::Active())
+        if (s_window && s_window->app && s_imgui && !el::textentry::Active())
         {
             s_overlayOpen = !s_overlayOpen;
-            lp2::renderer_host::Log(s_overlayOpen ? "F1 menu opened" : "F1 menu closed");
+            el::renderer_host::Log(s_overlayOpen ? "F1 menu opened" : "F1 menu closed");
             s_window->app->CallInUIThread([] { UpdateOverlay(); });
         }
 #endif
@@ -3588,7 +3588,7 @@ namespace lp2::renderer
     bool OverlayOpen()
     {
 #if XE_PLATFORM_WIN32
-        return s_overlayOpen || lp2::textentry::Active();
+        return s_overlayOpen || el::textentry::Active();
 #else
         return false;
 #endif
@@ -3596,18 +3596,18 @@ namespace lp2::renderer
 
     void RequestDrawTrace(int frames)
     {
-        xe::gpu::lp2_draw_trace_frames = frames;
+        xe::gpu::el_draw_trace_frames = frames;
     }
 
     void RecheckTextures()
     {
-        xe::gpu::lp2_texture_recheck = true;
-        xe::gpu::lp2_texture_hd_refresh = true;
+        xe::gpu::el_texture_recheck = true;
+        xe::gpu::el_texture_hd_refresh = true;
     }
 
     void RequestTextureDump()
     {
-        xe::gpu::lp2_texture_dump_frames = 2;
+        xe::gpu::el_texture_dump_frames = 2;
     }
 
     uint32_t ReadRegister(uint32_t index)

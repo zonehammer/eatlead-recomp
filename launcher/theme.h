@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace lp2::theme
+namespace el::theme
 {
     constexpr COLORREF kBg = RGB(30, 33, 34);           // charcoal
     constexpr COLORREF kPanel = RGB(42, 46, 48);       // a section's panel

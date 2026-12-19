@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace lp2::padaim
+namespace el::padaim
 {
     // Guest address of user 0's pad object (0 until the game has read the pad).
     uint32_t PadAddress();

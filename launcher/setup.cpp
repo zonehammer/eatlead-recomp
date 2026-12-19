@@ -1,17 +1,17 @@
-// Lost Planet 2 Setup: one window that turns a Lost Planet 2 disc image into a playable build.
+// Eat Lead Setup: one window that turns a Eat Lead disc image into a playable build.
 //
 // Pick the ISO (or an already extracted disc folder) and a folder, press
 // Install. Setup then
 //   1. gets the tools: Git, CMake, Ninja, Clang (llvm-mingw) and Python - the
 //      ones already installed are used, the rest are downloaded (latest
 //      releases, from GitHub and nuget.org) into <folder>\tools,
-//   2. clones (or updates) github.com/zonehammer/LostPlanet2-Recomp into <folder>\lostplanet2-recomp
+//   2. clones (or updates) github.com/zonehammer/EatLead-Recomp into <folder>\eatlead-recomp
 //      and checks out the latest release,
 //   3. runs tools\build.py --iso <ISO or folder> there (extract or copy, recompile, build),
 //   4. adds a desktop shortcut to the launcher, and if asked, deletes what only
 //      the build needed (launcher/maintenance.h) and the disc image.
 // Running it again updates and rebuilds (the disc is only needed the first time).
-// The launcher's Update button runs it as: LostPlanet2Setup.exe --update <folder>.
+// The launcher's Update button runs it as: EatLeadSetup.exe --update <folder>.
 //
 // Without a window, for scripted installs (nothing changes when these aren't given):
 //   --prepare --game=<ISO or extracted folder> --out <folder>
@@ -28,7 +28,7 @@
 #define UNICODE
 #endif
 #define NOMINMAX
-#include "lp2_version.h"
+#include "el_version.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -56,8 +56,8 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    constexpr wchar_t kTitle[] = L"Lost Planet 2 Recompiled Setup";
-    constexpr char kRepoUrl[] = "https://github.com/zonehammer/LostPlanet2-Recomp.git";
+    constexpr wchar_t kTitle[] = L"Eat Lead Recompiled Setup";
+    constexpr char kRepoUrl[] = "https://github.com/zonehammer/EatLead-Recomp.git";
 
     enum
     {
@@ -192,7 +192,7 @@ namespace
         if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc))
             return false;
         std::wstring fullPath = std::wstring(path) + extra;
-        HINTERNET session = WinHttpOpen(L"Lost Planet 2-Setup", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+        HINTERNET session = WinHttpOpen(L"Eat Lead-Setup", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                         WINHTTP_NO_PROXY_BYPASS, 0);
         if (!session) return false;
         WinHttpSetTimeouts(session, 15000, 15000, 30000, 60000);
@@ -202,7 +202,7 @@ namespace
                                                          uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
                                     : nullptr;
         bool ok = false;
-        if (request && WinHttpSendRequest(request, L"User-Agent: Lost Planet 2-Setup\r\n", DWORD(-1), nullptr, 0, 0, 0) &&
+        if (request && WinHttpSendRequest(request, L"User-Agent: Eat Lead-Setup\r\n", DWORD(-1), nullptr, 0, 0, 0) &&
             WinHttpReceiveResponse(request, nullptr))
         {
             DWORD status = 0, len = sizeof(status);
@@ -375,7 +375,7 @@ namespace
     std::wstring LatestReleaseTag()
     {
         std::string json;
-        if (!Get(L"https://api.github.com/repos/zonehammer/LostPlanet2-Recomp/releases/latest", &json, nullptr))
+        if (!Get(L"https://api.github.com/repos/zonehammer/EatLead-Recomp/releases/latest", &json, nullptr))
             return {};
         std::smatch m;
         std::regex tag("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
@@ -468,11 +468,11 @@ namespace
             return;
         link->SetPath(target.c_str());
         link->SetWorkingDirectory(target.parent_path().c_str());
-        link->SetDescription(L"Lost Planet 2 Recompiled");
+        link->SetDescription(L"Eat Lead Recompiled");
         IPersistFile* file = nullptr;
         if (SUCCEEDED(link->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&file))))
         {
-            file->Save((fs::path(desktop) / L"Lost Planet 2 Recompiled.lnk").c_str(), TRUE);
+            file->Save((fs::path(desktop) / L"Eat Lead Recompiled.lnk").c_str(), TRUE);
             file->Release();
         }
         link->Release();
@@ -509,11 +509,11 @@ namespace
                 std::lock_guard lock(s_logLock);
                 s_logFile.open(root / "setup.log", std::ios::app);
             }
-            Log(L"Lost Planet 2 Recompiled Setup, installing to " + root.wstring());
-            fs::path repo = root / L"lostplanet2-recomp";
+            Log(L"Eat Lead Recompiled Setup, installing to " + root.wstring());
+            fs::path repo = root / L"eatlead-recomp";
             bool haveGame = fs::exists(repo / L"game" / L"extracted" / L"default.xex", ec);
             if (!haveGame && (iso.empty() || !fs::exists(iso, ec)))
-                Fail(L"Choose your Lost Planet 2 disc image (.iso) or extracted disc folder first.");
+                Fail(L"Choose your Eat Lead disc image (.iso) or extracted disc folder first.");
             ULARGE_INTEGER freeBytes{};
             GetDiskFreeSpaceExW(root.c_str(), &freeBytes, nullptr, nullptr);
             uint64_t need = (haveGame ? 5ull : 12ull) << 30;
@@ -548,7 +548,7 @@ namespace
             // code) is only fast-forwarded, and one with changes is left as it is.
             Progress(-1);
             Stage(0.15, 0.05);
-            std::string version = LP2_VERSION;   // "0.2.0 (abc1234)"
+            std::string version = EL_VERSION;   // "0.2.0 (abc1234)"
             // --prepare builds this Setup's own release: the game launcher installed
             // that release, and runs this again when it installs another.
             std::wstring tag = s_headless ? std::wstring() : LatestReleaseTag();
@@ -607,32 +607,32 @@ namespace
                      L"launcher, or a GitHub issue with setup.log attached, gets it looked at.");
 
             // 4. Done
-            s_installed = repo / L"build" / L"runtime" / L"LostPlanet2Launcher.exe";
-            if (!fs::exists(s_installed, ec)) Fail(L"The build finished but LostPlanet2Launcher.exe isn't there.");
+            s_installed = repo / L"build" / L"runtime" / L"EatLeadLauncher.exe";
+            if (!fs::exists(s_installed, ec)) Fail(L"The build finished but EatLeadLauncher.exe isn't there.");
             if (s_headless)
             {
-                std::ofstream(BuiltMarker(repo)) << LP2_VERSION << "\n";
+                std::ofstream(BuiltMarker(repo)) << EL_VERSION << "\n";
                 Print(L"progress 1 Built");
             }
             if (c.shortcut) MakeShortcut(s_installed);
-            message = s_headless ? std::wstring(L"Lost Planet 2 is built.")
+            message = s_headless ? std::wstring(L"Eat Lead is built.")
                                  : L"Done. Start the game with the launcher" +
-                                       std::wstring(c.shortcut ? L" (\"Lost Planet 2 Recompiled\" on the desktop)." : L".");
+                                       std::wstring(c.shortcut ? L" (\"Eat Lead Recompiled\" on the desktop)." : L".");
 
             // 5. Clean up, if asked.
             if (c.cleanup)
             {
                 Status(L"Freeing up space");
                 uint64_t freed = 0;
-                for (const auto& part : { lp2::maintenance::Leftovers(repo), lp2::maintenance::Tools(repo) })
+                for (const auto& part : { el::maintenance::Leftovers(repo), el::maintenance::Tools(repo) })
                 {
-                    Log(L"Deleting " + part.what + L": " + lp2::maintenance::Size(part.bytes));
-                    if (lp2::maintenance::Delete(part))
+                    Log(L"Deleting " + part.what + L": " + el::maintenance::Size(part.bytes));
+                    if (el::maintenance::Delete(part))
                         freed += part.bytes;
                     else
                         Log(L"(some of it couldn't be deleted)");
                 }
-                message += L"\n\nFreed " + lp2::maintenance::Size(freed) +
+                message += L"\n\nFreed " + el::maintenance::Size(freed) +
                            L" (the next update downloads the tools again and rebuilds from scratch).";
             }
             if (c.deleteIso && !haveGame && fs::is_regular_file(iso, ec) &&
@@ -641,7 +641,7 @@ namespace
                 fs::remove(iso, ec);
                 Log(ec ? L"Couldn't delete the disc image " + iso.wstring() : L"Deleted the disc image " + iso.wstring());
                 if (!ec)
-                    message += L"\n\nThe disc image was deleted (the game's files are in lostplanet2-recomp\\game\\extracted).";
+                    message += L"\n\nThe disc image was deleted (the game's files are in eatlead-recomp\\game\\extracted).";
             }
             ok = true;
         }
@@ -670,13 +670,13 @@ namespace
         if (!_wcsicmp(cls, L"BUTTON") && (style & BS_TYPEMASK) == BS_GROUPBOX)
         {
             // A section: a stone panel with an orange heading, painted by the window.
-            lp2::theme::AddSection(s_window, RECT{ x, y, x + w, y + h }, text);
+            el::theme::AddSection(s_window, RECT{ x, y, x + w, y + h }, text);
             return nullptr;
         }
         HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, s_window,
                                  reinterpret_cast<HMENU>(INT_PTR(id)), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(c, WM_SETFONT, WPARAM(s_font), TRUE);
-        lp2::theme::Style(c);
+        el::theme::Style(c);
         return c;
     }
 
@@ -739,7 +739,7 @@ namespace
     {
         fs::path dir = PickFolder();
         if (!dir.empty())
-            SetWindowTextW(Item(kDir), (dir.filename() == L"lostplanet2-recomp" ? dir : dir / L"lostplanet2-recomp").c_str());
+            SetWindowTextW(Item(kDir), (dir.filename() == L"eatlead-recomp" ? dir : dir / L"eatlead-recomp").c_str());
     }
 
     // The source choice: ISO or folder (the "delete the disc image" option only
@@ -749,7 +749,7 @@ namespace
         bool folder = FromFolder();
         SetWindowTextW(Item(kSourceNote), folder
                            ? L"The folder with default.xex and the nativeXenon folder (from extract-xiso, Xenia, etc.). It's copied."
-                           : L"A dump of your own Xbox 360 disc of Lost Planet 2 (2010).");
+                           : L"A dump of your own Xbox 360 disc of Eat Lead (2010).");
         EnableWindow(Item(kDeleteIso), !folder && !s_busy);
         if (folder)
             SendMessageW(Item(kDeleteIso), BM_SETCHECK, BST_UNCHECKED, 0);
@@ -765,7 +765,7 @@ namespace
         ULARGE_INTEGER freeBytes{};
         std::wstring text;
         if (!dir.empty() && GetDiskFreeSpaceExW(dir.c_str(), &freeBytes, nullptr, nullptr))
-            text = lp2::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 12 GB is needed (5 GB once "
+            text = el::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 12 GB is needed (5 GB once "
                                                                  L"the disc is extracted).";
         SetWindowTextW(Item(kFree), text.c_str());
     }
@@ -836,7 +836,7 @@ namespace
         if (std::any_of(d.begin(), d.end(), [](wchar_t c) { return c > 127; }) &&
             MessageBoxW(s_window,
                         L"The folder's path has non-English characters, which some build tools can't handle. "
-                        L"A folder like C:\\lostplanet2-recomp is safer. Continue anyway?",
+                        L"A folder like C:\\eatlead-recomp is safer. Continue anyway?",
                         kTitle, MB_YESNO | MB_ICONWARNING) != IDYES)
             return;
         auto checked = [](int id) { return SendMessageW(Item(id), BM_GETCHECK, 0, 0) == BST_CHECKED; };
@@ -951,13 +951,13 @@ namespace
         case WM_CTLCOLORLISTBOX:
         {
             LRESULT r = 0;
-            lp2::theme::CtlColor(msg, wp, lp, r);
+            el::theme::CtlColor(msg, wp, lp, r);
             return r;
         }
         case WM_NOTIFY:
         {
             LRESULT r = 0;
-            if (lp2::theme::Notify(lp, r))
+            if (el::theme::Notify(lp, r))
                 return r;
             break;
         }
@@ -965,7 +965,7 @@ namespace
         {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
-            lp2::theme::PaintSections(hwnd, dc, s_font, 1.0);
+            el::theme::PaintSections(hwnd, dc, s_font, 1.0);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -986,16 +986,16 @@ namespace
 
     fs::path DefaultFolder()
     {
-        // Next to an existing install if Setup sits in one; otherwise C:\lostplanet2-recomp
+        // Next to an existing install if Setup sits in one; otherwise C:\eatlead-recomp
         // (short, no spaces - the build tools like that best).
         wchar_t self[MAX_PATH];
         GetModuleFileNameW(nullptr, self, MAX_PATH);
         fs::path here = fs::path(self).parent_path();
         std::error_code ec;
-        if (fs::exists(here / L"lostplanet2-recomp" / L".git", ec)) return here;
+        if (fs::exists(here / L"eatlead-recomp" / L".git", ec)) return here;
         wchar_t drive[8] = L"C:";
         GetEnvironmentVariableW(L"SystemDrive", drive, 8);
-        return fs::path(std::wstring(drive) + L"\\lostplanet2-recomp");
+        return fs::path(std::wstring(drive) + L"\\eatlead-recomp");
     }
 }
 
@@ -1011,7 +1011,7 @@ namespace
             s_stdout = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     }
 
-    fs::path BuiltGame(const fs::path& root) { return root / L"lostplanet2-recomp" / L"build" / L"runtime" / L"LostPlanet2Recomp.exe"; }
+    fs::path BuiltGame(const fs::path& root) { return root / L"eatlead-recomp" / L"build" / L"runtime" / L"EatLeadRecomp.exe"; }
 
     // --prepare --game=<copy> --out <folder>
     int PrepareHeadless(const fs::path& game, const fs::path& root)
@@ -1024,13 +1024,13 @@ namespace
             return 1;
         }
         std::error_code ec;
-        fs::path repo = root / L"lostplanet2-recomp";
+        fs::path repo = root / L"eatlead-recomp";
         if (fs::exists(repo / L"game" / L"extracted" / L"default.xex", ec) && fs::exists(BuiltGame(root), ec))
         {
             std::ifstream marker(BuiltMarker(repo));
             std::string built;
             std::getline(marker, built);
-            if (built == LP2_VERSION)
+            if (built == EL_VERSION)
             {
                 Print(L"progress 1 Already built");
                 return 0;
@@ -1127,9 +1127,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = lp2::theme::BgBrush();
+    wc.hbrBackground = el::theme::BgBrush();
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
-    wc.lpszClassName = L"LostPlanet2Setup";
+    wc.lpszClassName = L"EatLeadSetup";
     RegisterClassW(&wc);
     // --update <folder>: the launcher's Update button (update and rebuild, then
     // back to the launcher).
@@ -1142,10 +1142,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     LocalFree(argv);
     s_updateMode = !updateRoot.empty();
 
-    s_window = CreateWindowW(L"LostPlanet2Setup", kTitle,
+    s_window = CreateWindowW(L"EatLeadSetup", kTitle,
                              WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, CW_USEDEFAULT,
                              CW_USEDEFAULT, 100, 100, nullptr, nullptr, instance, nullptr);
-    lp2::theme::DarkTitleBar(s_window);
+    el::theme::DarkTitleBar(s_window);
     LOGFONTW title = ncm.lfMessageFont;
     title.lfHeight = title.lfHeight * 3 / 2;
     title.lfWeight = FW_BOLD;
@@ -1155,29 +1155,29 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     HWND icon = Make(L"STATIC", L"", SS_ICON, 16, 12, 48, 48, 0);
     SendMessageW(icon, STM_SETICON,
                  WPARAM(LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR)), 0);
-    HWND name = Make(L"STATIC", L"Lost Planet 2 Recompiled Setup", 0, 76, 14, 540, 26, 0);
+    HWND name = Make(L"STATIC", L"Eat Lead Recompiled Setup", 0, 76, 14, 540, 26, 0);
     SendMessageW(name, WM_SETFONT, WPARAM(s_titleFont), TRUE);
-    lp2::theme::SetAccent(name);
+    el::theme::SetAccent(name);
     Make(L"STATIC",
-         L"Builds the game from your own copy of Lost Planet 2. The build tools are downloaded if they aren't installed; "
+         L"Builds the game from your own copy of Eat Lead. The build tools are downloaded if they aren't installed; "
          L"nothing from the game is downloaded.",
          0, 76, 40, 548, 32, 0);
 
     // 1. The game
-    Make(L"BUTTON", L"Your copy of Lost Planet 2", BS_GROUPBOX, 12, 78, 616, 96, kSourceGroup);
+    Make(L"BUTTON", L"Your copy of Eat Lead", BS_GROUPBOX, 12, 78, 616, 96, kSourceGroup);
     HWND fromIso = Make(L"BUTTON", L"Disc image (.iso)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 28, 98, 150, 20, kFromIso);
     Make(L"BUTTON", L"Extracted disc folder", BS_AUTORADIOBUTTON, 190, 98, 190, 20, kFromFolder);
     SendMessageW(fromIso, BM_SETCHECK, BST_CHECKED, 0);
     Make(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP, 28, 122, 488, 23, kIso);
     Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 121, 88, 25, kIsoBrowse);
-    lp2::theme::SetDim(Make(L"STATIC", L"", 0, 28, 150, 588, 18, kSourceNote));
+    el::theme::SetDim(Make(L"STATIC", L"", 0, 28, 150, 588, 18, kSourceNote));
 
     // 2. Where
     Make(L"BUTTON", L"Install folder", BS_GROUPBOX, 12, 182, 616, 74, 0);
     Make(L"EDIT", (s_updateMode ? updateRoot : DefaultFolder()).c_str(), WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 28,
          204, 488, 23, kDir);
     Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 203, 88, 25, kDirBrowse);
-    lp2::theme::SetDim(Make(L"STATIC", L"", 0, 28, 232, 588, 18, kFree));
+    el::theme::SetDim(Make(L"STATIC", L"", 0, 28, 232, 588, 18, kFree));
 
     // 3. Options
     Make(L"BUTTON", L"When it's done", BS_GROUPBOX, 12, 264, 616, 86, 0);
@@ -1193,7 +1193,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     Make(L"STATIC", L"Ready.", SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, 12, 364, 410, 20, kStatus);
     Make(L"BUTTON", L"Play", WS_TABSTOP, 434, 359, 90, 28, kPlay);
     ShowWindow(Item(kPlay), SW_HIDE);
-    lp2::theme::SetPrimary(Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 359, 98, 28, kInstall));
+    el::theme::SetPrimary(Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 359, 98, 28, kInstall));
     Make(PROGRESS_CLASSW, L"", 0, 12, 394, 504, 16, kProgress);
     Make(L"BUTTON", L"Show details", WS_TABSTOP, 524, 390, 104, 24, kDetails);
     Make(L"EDIT", L"", WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 422, 616, 228, kLog);
@@ -1208,7 +1208,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 
     // Already installed there: offer an update (no disc needed).
     std::error_code ec;
-    fs::path existing = fs::path(Text(kDir)) / L"lostplanet2-recomp";
+    fs::path existing = fs::path(Text(kDir)) / L"eatlead-recomp";
     if (fs::exists(existing / L"game" / L"extracted" / L"default.xex", ec))
     {
         SetWindowTextW(Item(kInstall), L"Update");
@@ -1234,7 +1234,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                     DispatchMessageW(&pending);
                 }
                 CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-                int code = lp2::theme::SaveSnapshot(s_window, args[i + 1]) ? 0 : 1;
+                int code = el::theme::SaveSnapshot(s_window, args[i + 1]) ? 0 : 1;
                 LocalFree(args);
                 return code;
             }

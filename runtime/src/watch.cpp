@@ -15,7 +15,7 @@
 #include <mutex>
 #include <vector>
 
-namespace lp2::watch
+namespace el::watch
 {
     namespace
     {

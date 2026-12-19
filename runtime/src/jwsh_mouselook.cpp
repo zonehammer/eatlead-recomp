@@ -1,4 +1,4 @@
-// Native mouse look for Lost Planet 2: with mouse aim and native mouse look on,
+// Native mouse look for Eat Lead: with mouse aim and native mouse look on,
 // the mouse turns the third-person camera by an angle (one mouse count is always
 // the same angle: no stick dead zone, ramp or turn speed limit). Where this hook
 // doesn't run (menus, cinematics, other camera modes) the mouse goes back to the
@@ -13,7 +13,7 @@
 // The PC game has UpdateYawAndPitchFromMouseInput for this; the Xbox build doesn't,
 // so the mouse turn is applied after the stick's update, with the same clamp.
 //
-// LP2_NO_NATIVE_LOOK=1 turns it off.
+// EL_NO_NATIVE_LOOK=1 turns it off.
 #include "game.h"
 
 #if GAME_JWSH
@@ -33,7 +33,7 @@ namespace
 {
     bool Disabled()
     {
-        static const bool off = std::getenv("LP2_NO_NATIVE_LOOK") != nullptr;
+        static const bool off = std::getenv("EL_NO_NATIVE_LOOK") != nullptr;
         return off;
     }
     float LoadF(uint8_t* base, uint32_t a)
@@ -55,10 +55,10 @@ PPC_FUNC(sub_8252CCD8)
 {
     uint32_t self = ctx.r3.u32;
     __imp__sub_8252CCD8(ctx, base);
-    if (Disabled() || !lp2::options::MouseAim() || !lp2::options::MouseNative())
+    if (Disabled() || !el::options::MouseAim() || !el::options::MouseNative())
         return;
     double dx = 0, dy = 0;
-    if (!lp2::TakeLookDelta(dx, dy))
+    if (!el::TakeLookDelta(dx, dy))
         return;
 
     float qx = LoadF(base, self + 0xC0), qy = LoadF(base, self + 0xC4);
@@ -70,7 +70,7 @@ PPC_FUNC(sub_8252CCD8)
         return;
 
     // Sensitivity 100: 0.035 degrees per mouse count.
-    const double radPerCount = lp2::options::MouseSensitivity() / 100.0 * 0.035 * 3.14159265358979 / 180.0;
+    const double radPerCount = el::options::MouseSensitivity() / 100.0 * 0.035 * 3.14159265358979 / 180.0;
     if (dx != 0)
     {
         double half = dx * radPerCount * 0.5;
@@ -84,7 +84,7 @@ PPC_FUNC(sub_8252CCD8)
     {
         // Mouse up (dy < 0) looks up, as the stick pushed up lowers m_fPitch.
         double turn = dy * radPerCount;
-        if (lp2::options::MouseInvertY())
+        if (el::options::MouseInvertY())
             turn = -turn;
         float k = LoadF(base, 0x8206088Cu);
         float lo = -LoadF(base, self + 0xEC) * k, hi = LoadF(base, self + 0xF0) * k;
@@ -94,7 +94,7 @@ PPC_FUNC(sub_8252CCD8)
         StoreF(base, self + 0xD0, p);
     }
 
-    static const bool s_log = std::getenv("LP2_MLOOK_LOG") != nullptr;
+    static const bool s_log = std::getenv("EL_MLOOK_LOG") != nullptr;
     if (s_log)
     {
         static auto s_last = std::chrono::steady_clock::now();
@@ -103,7 +103,7 @@ PPC_FUNC(sub_8252CCD8)
         {
             s_last = now;
             float z = LoadF(base, self + 0xC8), w = LoadF(base, self + 0xCC);
-            lp2::Log("MouseLook: self %08X yaw %.1f deg pitch %.1f deg (mouse %+.0f %+.0f)", self,
+            el::Log("MouseLook: self %08X yaw %.1f deg pitch %.1f deg (mouse %+.0f %+.0f)", self,
                       std::atan2(z, w) * 2 * 180 / 3.14159265, LoadF(base, self + 0xD0) * 180 / 3.14159265, dx, dy);
         }
     }

@@ -22,7 +22,7 @@
 #include <unistd.h>
 #endif
 
-namespace lp2::os
+namespace el::os
 {
     static uint8_t* s_guestBase = nullptr;
     static uint64_t s_guestSize = 0;
@@ -32,7 +32,7 @@ namespace lp2::os
         if (s_guestBase && addr >= uintptr_t(s_guestBase) && addr < uintptr_t(s_guestBase) + s_guestSize)
         {
             LogFatal("%s at guest address 0x%08X (host %p)", what, uint32_t(addr - uintptr_t(s_guestBase)), (void*)addr);
-            lp2::DescribeGuestAddress(uint32_t(addr - uintptr_t(s_guestBase)));
+            el::DescribeGuestAddress(uint32_t(addr - uintptr_t(s_guestBase)));
         }
         else
             LogFatal("%s at host address %p", what, (void*)addr);
@@ -141,8 +141,8 @@ namespace lp2::os
         HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
         auto va2 = kb ? reinterpret_cast<VirtualAlloc2Fn>(reinterpret_cast<void*>(GetProcAddress(kb, "VirtualAlloc2"))) : nullptr;
         auto mv3 = kb ? reinterpret_cast<MapViewOfFile3Fn>(reinterpret_cast<void*>(GetProcAddress(kb, "MapViewOfFile3"))) : nullptr;
-        // LP2_NO_PLACEHOLDERS=1 tests the fallback on Windows.
-        static const bool noPlaceholders = std::getenv("LP2_NO_PLACEHOLDERS") != nullptr;
+        // EL_NO_PLACEHOLDERS=1 tests the fallback on Windows.
+        static const bool noPlaceholders = std::getenv("EL_NO_PLACEHOLDERS") != nullptr;
         if (!va2 || !mv3 || noPlaceholders)
             return ReserveWithAliasesFixed(total, views, viewCount, physicalSize, failureReason);
 
@@ -344,17 +344,17 @@ namespace lp2::os
         LogFatal("  faulting code: %s+0x%llX", shortName,
                  (unsigned long long)(mod ? pc - uintptr_t(mod) : pc));
         LogFlush();
-        ShowFatalMessage("Lost Planet 2 Recomp crashed.\n\nThe details are at the end of lostplanet2.log, next to LostPlanet2Recomp.exe.");
+        ShowFatalMessage("Eat Lead Recomp crashed.\n\nThe details are at the end of eatlead.log, next to EatLeadRecomp.exe.");
         return EXCEPTION_CONTINUE_SEARCH;
     }
 
     void ShowFatalMessage(const char* text)
     {
-        if (!GetConsoleWindow() && !std::getenv("CI") && !std::getenv("LP2_NO_DIALOGS"))
-            MessageBoxA(nullptr, text, "Lost Planet 2 Recomp", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+        if (!GetConsoleWindow() && !std::getenv("CI") && !std::getenv("EL_NO_DIALOGS"))
+            MessageBoxA(nullptr, text, "Eat Lead Recomp", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
     }
 
-    // The display chosen in lostplanet2.ini (monitor = \\.\DISPLAYn), else the main one.
+    // The display chosen in eatlead.ini (monitor = \\.\DISPLAYn), else the main one.
     static bool GameDisplay(MONITORINFOEXW& out)
     {
         struct Search { std::wstring want; MONITORINFOEXW found; bool hit; MONITORINFOEXW primary; bool havePrimary; };
@@ -622,7 +622,7 @@ namespace lp2::os
     }
 }
 
-namespace lp2::os
+namespace el::os
 {
     bool IsReadable(const void* p, size_t size)
     {
@@ -647,7 +647,7 @@ namespace lp2::os
     }
 }
 
-namespace lp2::os
+namespace el::os
 {
     std::string ExeDir()
     {

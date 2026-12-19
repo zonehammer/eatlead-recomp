@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <unordered_map>
 
-using namespace lp2;
+using namespace el;
 
 // Result of a wait on a single object, mapped back to NTSTATUS.
 static uint32_t WaitOne(const ObjectPtr& obj, uint32_t timeoutPtr, bool alertable)
@@ -54,7 +54,7 @@ static uint32_t SetEventState(const std::shared_ptr<KEvent>& e, int op /* 0 clea
     return prev;
 }
 
-void lp2::SignalEventHandle(uint32_t handle)
+void el::SignalEventHandle(uint32_t handle)
 {
     if (auto e = LookupHandleAs<KEvent>(handle, ObjType::Event))
         SetEventState(e, 1);

@@ -2,7 +2,7 @@
 
 Your own copy of the game goes here. Nothing in this folder is committed.
 
-After `python tools/prepare_game.py <path to Lost Planet 2.iso>` it contains:
+After `python tools/prepare_game.py <path to Eat Lead.iso>` it contains:
 
 ```
 game/extracted/   files from the disc (default.xex, lu0, lu1, media, movies*, streams*, nxeart)

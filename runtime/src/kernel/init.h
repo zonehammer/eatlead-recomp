@@ -1,6 +1,6 @@
 #pragma once
 
-namespace lp2
+namespace el
 {
     // Allocates and publishes the kernel variables the title imports, and starts
     // the KeTimeStampBundle updater. Call after LoadTitleModule.

@@ -15,7 +15,7 @@
 #include <windows.h>
 #endif
 
-namespace lp2
+namespace el
 {
     namespace
     {

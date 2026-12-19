@@ -29,16 +29,16 @@ jobs:
 
       - name: Recompiler for Linux
         run: |
-          cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DLP2_HOST_TOOLS_ONLY=ON
+          cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DEL_HOST_TOOLS_ONLY=ON
           cmake --build build/host --target XenonRecomp
           build/host/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp || true
 
       - name: Windows game, cross-compiled
         run: |
           cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-cross.cmake \
-            -DLLVM_MINGW="$LLVM_MINGW" -DLP2_CI_STUB=ON \
-            -DLP2_HOST_XENONRECOMP="$PWD/build/host/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp"
-          cmake --build build/windows --target LostPlanet2Recomp LostPlanet2Launcher
+            -DLLVM_MINGW="$LLVM_MINGW" -DEL_CI_STUB=ON \
+            -DEL_HOST_XENONRECOMP="$PWD/build/host/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp"
+          cmake --build build/windows --target EatLeadRecomp EatLeadLauncher
           ls -la build/windows/runtime/*.exe
 
       - name: setup_linux.py parses

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace lp2::achievements
+namespace el::achievements
 {
     struct Achievement
     {

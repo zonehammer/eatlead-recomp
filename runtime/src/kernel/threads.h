@@ -9,7 +9,7 @@
 #include <ppc_config.h>
 #include <ppc_context.h>
 
-namespace lp2
+namespace el
 {
     // One guest thread = one host thread running recompiled code.
     // Guest-side state (stack, PCR, KTHREAD, TLS) lives in the system heap.

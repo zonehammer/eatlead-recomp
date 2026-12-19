@@ -8,7 +8,7 @@
 // Direct mouse aim (mouse_direct): each update, the mouse movement since the last
 // one becomes a right-stick value proportional to the mouse's speed, past the
 // camera's dead zone and without the -1..1 limit (the camera doesn't clamp it:
-// LP2_RSTICK_SCALE=3 turned three times as fast). So a fast flick turns as far as
+// EL_RSTICK_SCALE=3 turned three times as fast). So a fast flick turns as far as
 // the mouse moved instead of topping out at the stick's turn speed.
 //
 // How the right stick reaches the camera (found with Shift+F7): the look code
@@ -16,7 +16,7 @@
 // (sub_82B0ADD0), which read this pad's GetAxis(2/3) (sub_82BF1CC0); the vector
 // then goes through sub_829A64B8 (magnitude, dead zone, turn speed).
 //
-// Diagnostics: LP2_RSTICK_SCALE=<n> multiplies the right stick after the read, and
+// Diagnostics: EL_RSTICK_SCALE=<n> multiplies the right stick after the read, and
 // the pad's address is kept for the pad reader watch (Shift+F7, camscan.cpp).
 #include "game.h"
 #include "padaim.h"
@@ -35,7 +35,7 @@
 #include <mutex>
 #include <utility>
 
-namespace lp2::padaim
+namespace el::padaim
 {
     namespace
     {
@@ -54,10 +54,10 @@ namespace lp2::padaim
         float Scale()
         {
             static float scale = [] {
-                const char* env = std::getenv("LP2_RSTICK_SCALE");
+                const char* env = std::getenv("EL_RSTICK_SCALE");
                 float s = env ? float(std::atof(env)) : 1.0f;
                 if (s != 1.0f)
-                    Log("Pad: right stick scaled x%.2f (LP2_RSTICK_SCALE)", s);
+                    Log("Pad: right stick scaled x%.2f (EL_RSTICK_SCALE)", s);
                 return s;
             }();
             return scale;
@@ -156,12 +156,12 @@ PPC_FUNC(sub_82B0ADD0)
 extern "C" void __imp__sub_82BF1CC0(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82BF1CC0)
 {
-    if (lp2::padaim::s_logAxes.load(std::memory_order_relaxed))
+    if (el::padaim::s_logAxes.load(std::memory_order_relaxed))
     {
         uint32_t lr = uint32_t(ctx.lr);
         if ((lr == 0x82B0AE28 || lr == 0x82B0AE68) && t_actionLr)
             lr = t_actionLr;
-        lp2::padaim::NoteAxisCall(lr, ctx.r4.u32);
+        el::padaim::NoteAxisCall(lr, ctx.r4.u32);
     }
     __imp__sub_82BF1CC0(ctx, base);
 }
@@ -176,9 +176,9 @@ PPC_FUNC(sub_82BF2AA0)
     __imp__sub_82BF2AA0(ctx, base);
     if (user != 0)
         return;
-    if (lp2::padaim::s_pad.exchange(pad) != pad)
-        lp2::Log("Pad: user 0's pad object is at %08X", pad);
-    using namespace lp2::padaim;
+    if (el::padaim::s_pad.exchange(pad) != pad)
+        el::Log("Pad: user 0's pad object is at %08X", pad);
+    using namespace el::padaim;
     float curX = LoadF(base, pad + 16), curY = LoadF(base, pad + 20);
     if (!s_wrote || curX != s_wroteX || curY != s_wroteY)
     {
@@ -202,11 +202,11 @@ PPC_FUNC(sub_82BF2AA0)
         s_wroteX = s_ctrlX;
         s_wroteY = s_ctrlY;
     }
-    float scale = lp2::padaim::Scale();
+    float scale = el::padaim::Scale();
     if (scale != 1.0f)
     {
-        lp2::padaim::StoreF(base, pad + 16, lp2::padaim::LoadF(base, pad + 16) * scale);
-        lp2::padaim::StoreF(base, pad + 20, lp2::padaim::LoadF(base, pad + 20) * scale);
+        el::padaim::StoreF(base, pad + 16, el::padaim::LoadF(base, pad + 16) * scale);
+        el::padaim::StoreF(base, pad + 20, el::padaim::LoadF(base, pad + 20) * scale);
     }
 }
 #endif

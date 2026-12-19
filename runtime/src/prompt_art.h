@@ -19,7 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace lp2::prompt_art
+namespace el::prompt_art
 {
     enum class Symbol { None, Cross, Circle, Square, Triangle, L1, R1, L2, R2,
                         // Only redrawn with keyboard / mouse art:

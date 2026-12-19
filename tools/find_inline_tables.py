@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find jump tables with no bounds check whose table sits right after the bctr.
 
-Usage: find_inline_tables.py <plain.xex> <existing LP2_switch_tables.toml> [LP2_config.toml] > new_tables.toml
+Usage: find_inline_tables.py <plain.xex> <existing EL_switch_tables.toml> [EL_config.toml] > new_tables.toml
 
 Shape: lis r12,hi; addi r12,r12,lo; rlwinm r0,rI,2,0,29 (addi and rlwinm in either order); lwzx r0,r12,r0; mtctr r0; bctr,
 with the table at bctr+4. Neither XenonAnalyse nor find_jump_tables.py takes these (no
@@ -44,7 +44,7 @@ for lo, size in img.code_sections:
         if img.u32(a) != 0x4E800420 or img.u32(a - 4) != 0x7C0903A6 or img.u32(a - 8) != 0x7C0C002E:
             continue
         # lis r12 / addi r12 / rlwinm r0,rI,2,0,29 in either order of the last two
-        # (Lost Planet 2's compiler puts the rlwinm between the lis and the addi).
+        # (Eat Lead's compiler puts the rlwinm between the lis and the addi).
         three = [img.u32(a - 20), img.u32(a - 16), img.u32(a - 12)]
         is_rlw = lambda x: (x >> 26) == 21 and ((x >> 16) & 31) == 0 and (x & 0xFFFF) == 0x103A
         lis = three[0]

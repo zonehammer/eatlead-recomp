@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-namespace lp2
+namespace el
 {
     void InitXma();
     // A store to the APU registers (0x7FEA0000-0x7FEAFFFF); `value` as the device sees it.

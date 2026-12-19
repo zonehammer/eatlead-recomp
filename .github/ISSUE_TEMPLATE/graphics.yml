@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown in the launcher title and at the top of lostplanet2.log (e.g. 0.2.6).
+      description: Shown in the launcher title and at the top of eatlead.log (e.g. 0.2.6).
       placeholder: "0.2.6"
     validations:
       required: true
@@ -45,7 +45,7 @@ body:
     attributes:
       label: Logs
       description: |
-        Drag in the zip from **Report a bug...** in the launcher (LostPlanet2-bug-report-*.zip: lostplanet2.log, lostplanet2.ini and system info).
-        Or attach `lostplanet2.log` from next to LostPlanet2Recomp.exe. Please run the game once more after the problem before attaching, if it reset the log.
+        Drag in the zip from **Report a bug...** in the launcher (EatLead-bug-report-*.zip: eatlead.log, eatlead.ini and system info).
+        Or attach `eatlead.log` from next to EatLeadRecomp.exe. Please run the game once more after the problem before attaching, if it reset the log.
     validations:
       required: true

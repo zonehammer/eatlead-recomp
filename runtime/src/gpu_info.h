@@ -15,7 +15,7 @@
 #include <dxgi1_6.h>
 #endif
 
-namespace lp2::gpu_info
+namespace el::gpu_info
 {
     struct Info
     {

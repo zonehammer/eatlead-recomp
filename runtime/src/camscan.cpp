@@ -9,7 +9,7 @@
 //     write to a candidate records the host instruction, which the linker map turns
 //     into the guest function (the camera update) - tools/resolve_profile.py style.
 //
-// Results go to camscan.txt and lostplanet2.log. Windows only.
+// Results go to camscan.txt and eatlead.log. Windows only.
 #include "camscan.h"
 #include "input.h"
 #include "kernel/kernel.h"
@@ -34,7 +34,7 @@
 #include <windows.h>
 #endif
 
-namespace lp2::camscan
+namespace el::camscan
 {
 #ifdef _WIN32
     namespace
@@ -390,7 +390,7 @@ namespace lp2::camscan
                 s_running = false;
                 return;
             }
-            std::fprintf(report, "# Lost Planet 2 Recomp camera scan (F7)\n");
+            std::fprintf(report, "# Eat Lead Recomp camera scan (F7)\n");
             auto yaw = ScanAxis(false, report);
             auto pitch = ScanAxis(true, report);
             WatchWriters(yaw, pitch, report);

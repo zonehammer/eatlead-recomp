@@ -1,5 +1,5 @@
 // Keyboard bindings shared by the runtime, the F1 overlay and the launcher:
-// the actions that can be bound (lostplanet2.ini key_<action> = KEY[, KEY]) and the key
+// the actions that can be bound (eatlead.ini key_<action> = KEY[, KEY]) and the key
 // names. Plain data, no <windows.h> (the values are Windows virtual-key codes).
 #pragma once
 #include <cctype>
@@ -8,11 +8,11 @@
 #include <string>
 #include <vector>
 
-namespace lp2::keybinds
+namespace el::keybinds
 {
     struct Action
     {
-        const char* id;        // lostplanet2.ini: key_<id>
+        const char* id;        // eatlead.ini: key_<id>
         const char* label;     // shown in the overlay and the launcher
         const char* fallback;  // default key(s)
     };
@@ -50,7 +50,7 @@ namespace lp2::keybinds
         "UP", "DOWN", "LEFT", "RIGHT" };
     inline constexpr const char* kOldMouse[5] = { "RT", "LT", "RTHUMB", "LB", "RB" };
 
-    // Mouse buttons (lostplanet2.ini mouse_left ... mouse_forward = a controller button).
+    // Mouse buttons (eatlead.ini mouse_left ... mouse_forward = a controller button).
     struct MouseButton { const char* id; const char* label; const char* fallback; };
     inline constexpr MouseButton kMouseButtons[5] = {
         { "mouse_left", "Left button", "RT" },       { "mouse_right", "Right button", "LT" },

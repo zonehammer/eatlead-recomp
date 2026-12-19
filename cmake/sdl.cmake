@@ -7,14 +7,14 @@
 # or Xenia's 2.24 with -DFR_SDL2_NEW=OFF. Each version gets its
 # own build folder - a folder that held one version's generated headers breaks
 # the other's build.)
-option(LP2_SDL2_NEW "Controllers through SDL 2.30 (thirdparty/SDL2)" ON)
-set(LP2_SDL_DIR ${LP2_ROOT}/thirdparty/xenia/third_party/SDL2)
-set(LP2_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-xenia)
-if(LP2_SDL2_NEW AND EXISTS ${LP2_ROOT}/thirdparty/SDL2/CMakeLists.txt)
-    set(LP2_SDL_DIR ${LP2_ROOT}/thirdparty/SDL2)
-    set(LP2_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-230)
+option(EL_SDL2_NEW "Controllers through SDL 2.30 (thirdparty/SDL2)" ON)
+set(EL_SDL_DIR ${EL_ROOT}/thirdparty/xenia/third_party/SDL2)
+set(EL_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-xenia)
+if(EL_SDL2_NEW AND EXISTS ${EL_ROOT}/thirdparty/SDL2/CMakeLists.txt)
+    set(EL_SDL_DIR ${EL_ROOT}/thirdparty/SDL2)
+    set(EL_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-230)
 endif()
-if(WIN32 AND EXISTS ${LP2_SDL_DIR}/CMakeLists.txt)
+if(WIN32 AND EXISTS ${EL_SDL_DIR}/CMakeLists.txt)
     foreach(opt SDL_SHARED SDL_TEST SDL2_DISABLE_INSTALL SDL2_DISABLE_UNINSTALL SDL2_DISABLE_SDL2MAIN
                 SDL_TEST_LIBRARY SDL_TESTS SDL_INSTALL_TESTS
                 SDL_AUDIO SDL_RENDER SDL_POWER SDL_FILESYSTEM SDL_LOCALE SDL_MISC
@@ -30,10 +30,10 @@ if(WIN32 AND EXISTS ${LP2_SDL_DIR}/CMakeLists.txt)
     set(SDL_STATIC_PIC OFF CACHE BOOL "" FORCE)
     # SDL 2.24 asks for CMake 3.0; CMake 4 refuses anything below 3.5 unless told.
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-    add_subdirectory(${LP2_SDL_DIR} ${LP2_SDL_BIN} EXCLUDE_FROM_ALL)
-    set(LP2_HAVE_SDL ON)
+    add_subdirectory(${EL_SDL_DIR} ${EL_SDL_BIN} EXCLUDE_FROM_ALL)
+    set(EL_HAVE_SDL ON)
     message(STATUS "Controllers: SDL2 (PlayStation, Xbox and other pads)")
 else()
-    set(LP2_HAVE_SDL OFF)
+    set(EL_HAVE_SDL OFF)
     message(STATUS "Controllers: XInput only (SDL2 not fetched)")
 endif()

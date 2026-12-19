@@ -12,7 +12,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace lp2
+namespace el
 {
     // ---- String helpers ----
     std::string ReadCString(uint32_t addr, size_t maxLen)
@@ -116,7 +116,7 @@ namespace lp2
     }
 }
 
-using namespace lp2;
+using namespace el;
 
 // ---------------------------------------------------------------------------
 // Debug / fatal

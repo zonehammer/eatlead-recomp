@@ -8,12 +8,12 @@
 #
 # Xenia is BSD-licensed; see thirdparty/xenia/LICENSE.
 
-set(XE_ROOT ${LP2_ROOT}/thirdparty/xenia)
+set(XE_ROOT ${EL_ROOT}/thirdparty/xenia)
 set(XE_SRC ${XE_ROOT}/src/xenia)
 set(XE_TP ${XE_ROOT}/third_party)
 # Small portability fixes (clang-cl, llvm-mingw); see the patch for details.
-lp2_apply_patch(${XE_ROOT} xenia-lp2.patch)
-set(XE_COMPAT_HEADER ${LP2_ROOT}/runtime/xenia_shim/compat/xe_compat.h)
+el_apply_patch(${XE_ROOT} xenia-el.patch)
+set(XE_COMPAT_HEADER ${EL_ROOT}/runtime/xenia_shim/compat/xe_compat.h)
 
 # llvm-mingw: DirectX-Headers with by-value overloads of the struct-returning
 # D3D12 methods (see tools/mingw_d3d12_headers.py).
@@ -21,7 +21,7 @@ if(MINGW)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(XE_MINGW_DXHEADERS ${CMAKE_BINARY_DIR}/mingw_dxheaders)
     execute_process(
-        COMMAND ${Python3_EXECUTABLE} ${LP2_ROOT}/tools/mingw_d3d12_headers.py
+        COMMAND ${Python3_EXECUTABLE} ${EL_ROOT}/tools/mingw_d3d12_headers.py
                 ${XE_ROOT}/third_party/DirectX-Headers/include/directx
                 ${XE_MINGW_DXHEADERS}/third_party/DirectX-Headers/include/directx
         RESULT_VARIABLE dxh_result)
@@ -64,7 +64,7 @@ endfunction()
 
 function(xe_target name)
     set_target_properties(${name} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(${name} BEFORE PUBLIC ${LP2_ROOT}/runtime/xenia_shim)
+    target_include_directories(${name} BEFORE PUBLIC ${EL_ROOT}/runtime/xenia_shim)
     if(XE_MINGW_DXHEADERS)
         target_include_directories(${name} BEFORE PUBLIC ${XE_MINGW_DXHEADERS})
     endif()
@@ -80,7 +80,7 @@ function(xe_target name)
     if(MINGW)
         target_compile_definitions(${name} PUBLIC WINVER=0x0A00 _WIN32_WINNT=0x0A00 NOMINMAX)
         # Windows SDK headers llvm-mingw lacks (DXProgrammableCapture.h).
-        target_include_directories(${name} SYSTEM AFTER PUBLIC ${LP2_ROOT}/runtime/xenia_shim/mingw)
+        target_include_directories(${name} SYSTEM AFTER PUBLIC ${EL_ROOT}/runtime/xenia_shim/mingw)
     endif()
 endfunction()
 
@@ -94,7 +94,7 @@ xe_target(xe_xxhash)
 add_library(xe_snappy STATIC ${XE_TP}/snappy/snappy.cc ${XE_TP}/snappy/snappy-sinksource.cc
                              ${XE_TP}/snappy/snappy-stubs-internal.cc)
 xe_target(xe_snappy)
-target_include_directories(xe_snappy PRIVATE ${LP2_ROOT}/runtime/xenia_shim/snappy)
+target_include_directories(xe_snappy PRIVATE ${EL_ROOT}/runtime/xenia_shim/snappy)
 
 set(GLSLANG_SPIRV ${XE_TP}/glslang/SPIRV)
 add_library(xe_glslang_spirv STATIC ${GLSLANG_SPIRV}/disassemble.cpp ${GLSLANG_SPIRV}/doc.cpp
@@ -148,7 +148,7 @@ xe_target(xe_gpu)
 target_link_libraries(xe_gpu PUBLIC xe_ui xe_base xe_glslang_spirv xe_xxhash xe_snappy)
 
 # ---- D3D12 backend (Windows) ----
-# Xenia's most complete backend; selected with LP2_GPU=d3d12 (see xenia_bridge.cpp).
+# Xenia's most complete backend; selected with EL_GPU=d3d12 (see xenia_bridge.cpp).
 if(WIN32)
     add_library(xe_dxbc STATIC ${XE_TP}/dxbc/DXBCChecksum.cpp)
     xe_target(xe_dxbc)
@@ -169,7 +169,7 @@ endif()
 # ---- FFmpeg (Xenia's fork: XMA decoding only) ----
 # Xenia's configuration headers drop everything but the XMA decoder; disabled
 # code is removed by dead code elimination, so these are always optimised.
-include(${LP2_ROOT}/cmake/ffmpeg_sources.cmake)
+include(${EL_ROOT}/cmake/ffmpeg_sources.cmake)
 set(XE_FF ${XE_TP}/FFmpeg)
 function(xe_ffmpeg_target name)
     target_include_directories(${name} PRIVATE ${XE_FF})
@@ -177,7 +177,7 @@ function(xe_ffmpeg_target name)
     if(WIN32)
         target_include_directories(${name} PRIVATE ${XE_FF}/compat/atomics/win32)
         if(MINGW)
-            target_include_directories(${name} SYSTEM AFTER PRIVATE ${LP2_ROOT}/runtime/xenia_shim/mingw)
+            target_include_directories(${name} SYSTEM AFTER PRIVATE ${EL_ROOT}/runtime/xenia_shim/mingw)
         endif()
     else()
         target_include_directories(${name} PRIVATE ${XE_FF}/compat/atomics/gcc)

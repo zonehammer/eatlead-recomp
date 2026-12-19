@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Soak test: plays through the menus and into the first level with scripted
-input (LP2_AUTOPRESS), then checks lostplanet2.log for crashes, hangs and new stubs.
+input (EL_AUTOPRESS), then checks eatlead.log for crashes, hangs and new stubs.
 
     python tools/soak_test.py                 # one run, about 6 minutes
     python tools/soak_test.py --runs 3        # three runs back to back
@@ -15,7 +15,7 @@ instead of the built-in script; --script or --no-replay go back to the script.
 Run it before tagging a release. Each run uses a fresh save folder (so the game
 always starts with no saves and goes New Game -> first level), keeps its log in
 soak/run-N.log and prints PASS or FAIL with the reason. Your own saves and
-settings aren't touched (lostplanet2.ini is read but the in-game settings aren't changed).
+settings aren't touched (eatlead.ini is read but the in-game settings aren't changed).
 
 Exit code 0 when every run passed.
 """
@@ -67,7 +67,7 @@ def script_seconds(script):
 
 
 def find_exe():
-    for path in ("build/runtime/LostPlanet2Recomp.exe", "build/windows/runtime/LostPlanet2Recomp.exe", "build/runtime/LostPlanet2Recomp"):
+    for path in ("build/runtime/EatLeadRecomp.exe", "build/windows/runtime/EatLeadRecomp.exe", "build/runtime/EatLeadRecomp"):
         full = os.path.join(REPO, path)
         if os.path.exists(full):
             return full
@@ -112,7 +112,7 @@ def record(exe, out_dir, keep_saves):
         hdd = tempfile.mkdtemp(prefix="fr-soak-hdd-")
         args += ["--hdd", hdd]
     env = dict(os.environ)
-    env.update({"LP2_RECORD_INPUT": path, "LP2_NO_DIALOGS": "1", "LP2_NO_SKIP_INTRO": "1"})
+    env.update({"EL_RECORD_INPUT": path, "EL_NO_DIALOGS": "1", "EL_NO_SKIP_INTRO": "1"})
     print("Recording: play from the start (no saves) into the level, then quit -\n"
           "hold Back / Backspace in the pause menu, or close the window.", flush=True)
     try:
@@ -138,8 +138,8 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
         args += ["--hdd", hdd]
     env = dict(os.environ)
     env.update(inputs)
-    env["LP2_NO_DIALOGS"] = "1"
-    env["LP2_NO_SKIP_INTRO"] = "1"   # the script and recordings expect the startup movies
+    env["EL_NO_DIALOGS"] = "1"
+    env["EL_NO_SKIP_INTRO"] = "1"   # the script and recordings expect the startup movies
     print(f"== Run {index}: up to {limit / 60:.1f} minutes", flush=True)
 
     start = time.time()
@@ -153,7 +153,7 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
             if size != last_size:
                 last_size, last_change = size, now
             elif now - last_change > hang_seconds:
-                verdict = f"hang: lostplanet2.log stopped growing for {hang_seconds} s"
+                verdict = f"hang: eatlead.log stopped growing for {hang_seconds} s"
                 break
             if now - start > limit:
                 verdict = f"timeout: the script didn't finish within {limit:.0f} s"
@@ -192,9 +192,9 @@ def run_once(exe, inputs, limit, index, out_dir, hang_seconds, keep_saves):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--exe", help="LostPlanet2Recomp.exe to test (default: the one in build/)")
+    ap.add_argument("--exe", help="EatLeadRecomp.exe to test (default: the one in build/)")
     ap.add_argument("--runs", type=int, default=1)
-    ap.add_argument("--script", default=DEFAULT_SCRIPT, help="LP2_AUTOPRESS steps (see runtime/src/input.cpp)")
+    ap.add_argument("--script", default=DEFAULT_SCRIPT, help="EL_AUTOPRESS steps (see runtime/src/input.cpp)")
     ap.add_argument("--delay", type=float, default=15, help="seconds before the script starts (intro videos)")
     ap.add_argument("--hang", type=float, default=90, help="seconds without log output that count as a hang")
     ap.add_argument("--keep-saves", action="store_true", help="use the normal save folder instead of an empty one")
@@ -205,7 +205,7 @@ def main():
 
     exe = os.path.abspath(args.exe) if args.exe else find_exe()
     if not exe or not os.path.exists(exe):
-        sys.exit("No LostPlanet2Recomp.exe found - build first (python tools/build.py) or pass --exe.")
+        sys.exit("No EatLeadRecomp.exe found - build first (python tools/build.py) or pass --exe.")
     out_dir = os.path.join(REPO, "soak")
     os.makedirs(out_dir, exist_ok=True)
     if args.record:
@@ -215,12 +215,12 @@ def main():
     recording = os.path.join(out_dir, "recording.txt")
     if os.path.exists(recording) and not script_given and not args.no_replay:
         seconds = recording_seconds(recording)
-        inputs = {"LP2_REPLAY": recording}
+        inputs = {"EL_REPLAY": recording}
         limit = seconds + 10 + 120
         print(f"Soak test of {exe}\nreplaying {recording} ({seconds / 60:.1f} minutes)")
     else:
         script = args.script if "EXIT" in args.script.upper() else args.script + ",EXIT"
-        inputs = {"LP2_AUTOPRESS": script, "LP2_AUTOPRESS_DELAY": str(args.delay)}
+        inputs = {"EL_AUTOPRESS": script, "EL_AUTOPRESS_DELAY": str(args.delay)}
         limit = args.delay + script_seconds(script) + 120
         print(f"Soak test of {exe}\n{len(script.split(','))} steps, about {script_seconds(script) / 60:.1f} minutes "
               f"of input after {args.delay:.0f} s")

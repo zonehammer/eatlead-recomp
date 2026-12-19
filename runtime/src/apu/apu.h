@@ -4,7 +4,7 @@
 #pragma once
 #include <cstdint>
 
-namespace lp2::apu
+namespace el::apu
 {
     // XMA decoding with Xenia's XmaContext (FFmpeg). False if not built in, in
     // which case the kernel's silent stand-in decoder is used.

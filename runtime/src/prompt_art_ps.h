@@ -20,7 +20,7 @@
 #include <functional>
 #include <vector>
 
-namespace lp2::prompt_art_ps
+namespace el::prompt_art_ps
 {
     using prompt_art::Box;
     using prompt_art::Label;

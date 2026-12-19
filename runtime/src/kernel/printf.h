@@ -8,7 +8,7 @@
 
 #include <string>
 
-namespace lp2
+namespace el
 {
     class GuestArgs
     {

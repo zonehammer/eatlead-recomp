@@ -25,7 +25,7 @@
 #include <mutex>
 #include <thread>
 
-using namespace lp2;
+using namespace el;
 namespace fs = std::filesystem;
 
 namespace
@@ -202,9 +202,9 @@ GUEST_IMPORT(XamShowDeviceSelectorUI)
     // With one storage device the console picks it without showing anything, so
     // there's no XN_SYS_UI. Fracture pauses on XN_SYS_UI (its pause manager,
     // 82757C58) and imposes that pause as soon as play starts: the pause menu over
-    // the first level that wouldn't close. LP2_DEVICE_UI_NOTIFY=1 sends it again.
+    // the first level that wouldn't close. EL_DEVICE_UI_NOTIFY=1 sends it again.
 #if GAME_FR
-    bool notify = std::getenv("LP2_DEVICE_UI_NOTIFY") != nullptr;
+    bool notify = std::getenv("EL_DEVICE_UI_NOTIFY") != nullptr;
 #else
     bool notify = true;
 #endif
@@ -865,7 +865,7 @@ static void StoreProfileSettings(uint32_t count, uint32_t settings)
     {
         uint32_t s = settings + i * 0x28, id = Ld32(s + 0x10);
         uint8_t type = Ld8(s + 0x18);
-        if (std::getenv("LP2_TRACE_SETTINGS"))
+        if (std::getenv("EL_TRACE_SETTINGS"))
         {
             char hex[0x28 * 2 + 1];
             for (int b = 0; b < 0x28; b++)

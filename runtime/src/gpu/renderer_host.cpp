@@ -8,24 +8,24 @@
 #include "memory.h"
 #include "os.h"
 
-namespace lp2::prompts
+namespace el::prompts
 {
     void WorldTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                           uint32_t endian, uint32_t pitch);
     void FrTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                        uint32_t endian, uint32_t pitch);
 }
-namespace lp2::outfit
+namespace el::outfit
 {
     void TextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t baseSize, uint32_t endian,
                      uint32_t mipPhys, uint8_t* mipData, uint32_t mipSize);
 }
 
-namespace lp2::renderer_host
+namespace el::renderer_host
 {
-    void StartWatchTrace() { lp2::StartWatchTrace(); }
-    void StopWatchTrace(const char* path) { lp2::StopWatchTrace(path); }
-    void TraceEvent(char type, uint32_t a, uint32_t b) { lp2::TraceEvent(type, a, b); }
+    void StartWatchTrace() { el::StartWatchTrace(); }
+    void StopWatchTrace(const char* path) { el::StopWatchTrace(path); }
+    void TraceEvent(char type, uint32_t a, uint32_t b) { el::TraceEvent(type, a, b); }
 
     void StartThread(void (*entry)(void*), void* arg, const char*)
     {
@@ -64,30 +64,30 @@ namespace lp2::renderer_host
             St8(t->pcr + 0x10C, uint8_t(cpu));
     }
 
-    void Log(const char* text) { lp2::Log("%s", text); }
+    void Log(const char* text) { el::Log("%s", text); }
     void ExitProcess() { LogFlush(); os::ExitProcess(0); }
 
-    uint8_t* PhysicalHostView() { return lp2::PhysicalHostView(); }
-    void WatchPhysical(uint32_t physStart, uint32_t length) { lp2::WatchPhysical(physStart, length); }
-    void SetPhysicalWriteCallback(void (*callback)(uint32_t, uint32_t)) { lp2::SetPhysicalWriteCallback(callback); }
-    void UnwatchPhysical(uint32_t start, uint32_t length) { lp2::UnwatchPhysical(start, length); }
+    uint8_t* PhysicalHostView() { return el::PhysicalHostView(); }
+    void WatchPhysical(uint32_t physStart, uint32_t length) { el::WatchPhysical(physStart, length); }
+    void SetPhysicalWriteCallback(void (*callback)(uint32_t, uint32_t)) { el::SetPhysicalWriteCallback(callback); }
+    void UnwatchPhysical(uint32_t start, uint32_t length) { el::UnwatchPhysical(start, length); }
     void WorldTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                           uint32_t endian, uint32_t pitch, uint32_t mipPhys, uint8_t* mipData, uint32_t mipSize,
                           uint32_t baseSize)
     {
 #if GAME_FR
         // Fracture's button icons (matched by content, redrawn for the input device).
-        lp2::prompts::FrTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
+        el::prompts::FrTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
         // Jet Brody's armour colours (matched by content).
-        lp2::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
+        el::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
 #endif
 #if GAME_JWSH
-        lp2::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);   // LP2_DUMP_UI_TEXTURES
+        el::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);   // EL_DUMP_UI_TEXTURES
 #endif
 #if GAME_WET
         // WET's in-world button prompts and Rubi's textures (matched by content).
-        lp2::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
-        lp2::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
+        el::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
+        el::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
 #endif
     }
 }

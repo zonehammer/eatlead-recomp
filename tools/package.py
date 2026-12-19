@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Makes a ready-to-run Lost Planet 2 Recomp folder (no Python, CMake or compiler needed to play).
+"""Makes a ready-to-run Eat Lead Recomp folder (no Python, CMake or compiler needed to play).
 
-    python tools/package.py                       # dist/lostplanet2-recomp-<version>, without game files
+    python tools/package.py                       # dist/eatlead-recomp-<version>, without game files
     python tools/package.py --with-game           # also copies game/extracted (about 4.3 GB)
     python tools/package.py --with-saves --zip    # also copies saves/achievements/shader cache, and zips it
 
 Layout of the folder:
-    lostplanet2-recomp-<version>/
-      Lost Planet 2 Launcher.exe         settings window with a Play button (start here)
-      LostPlanet2Recomp.exe            the game (starts straight away, skipping the launcher)
+    eatlead-recomp-<version>/
+      Eat Lead Launcher.exe         settings window with a Play button (start here)
+      EatLeadRecomp.exe            the game (starts straight away, skipping the launcher)
       README.txt               how to run it, controls, settings
       THIRD-PARTY-NOTICES.txt  licences of the libraries inside the exe
-      game/extracted/          your extracted Lost Planet 2 disc (default.xex, lu0, media, ...)
+      game/extracted/          your extracted Eat Lead disc (default.xex, lu0, media, ...)
       game/hdd/                saves, achievements and the shader cache (created on first run)
 
-lostplanet2.ini (settings) and lostplanet2.log are written next to LostPlanet2Recomp.exe.
+eatlead.ini (settings) and eatlead.log are written next to EatLeadRecomp.exe.
 
-The exe contains code translated from your copy of Lost Planet 2, so the package is for your
+The exe contains code translated from your copy of Eat Lead, so the package is for your
 own machines: don't share it publicly, and never commit it (dist/ is git-ignored).
 Each player needs their own extracted copy of the game.
 """
@@ -57,19 +57,19 @@ all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS
 WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 """
 
-README = """Lost Planet 2 Recompiled
+README = """Eat Lead Recompiled
 ==============
 
-Lost Planet 2 (Xbox 360) recompiled to run natively on Windows 10/11 (64-bit).
+Eat Lead (Xbox 360) recompiled to run natively on Windows 10/11 (64-bit).
 
 Before the first run
 --------------------
-Put your extracted Lost Planet 2 disc in game\\extracted, so that this file exists:
+Put your extracted Eat Lead disc in game\\extracted, so that this file exists:
     game\\extracted\\default.xex
 (tools\\prepare_game.py in the source tree extracts it from your disc image.)
 
-Then double-click "Lost Planet 2 Launcher.exe": choose your settings and press Play.
-(LostPlanet2Recomp.exe starts the game directly with the last settings.)
+Then double-click "Eat Lead Launcher.exe": choose your settings and press Play.
+(EatLeadRecomp.exe starts the game directly with the last settings.)
 
 Requirements: a DirectX 12 graphics card (Vulkan 1.1 is the fallback) and an
 up-to-date graphics driver.
@@ -91,7 +91,7 @@ Quit to desktop: in the pause menu, hold Back (Backspace) for 1.5 seconds, or us
 the Quit to desktop button in the F1 overlay.
 
 Rebind any key in the F1 overlay (Keyboard bindings: click an action, then press a
-key), with the launcher's Keyboard... button, or in lostplanet2.ini (key_a = SPACE).
+key), with the launcher's Keyboard... button, or in eatlead.ini (key_a = SPACE).
 
 Keys
 ----
@@ -106,7 +106,7 @@ F8   save the next 48 frames to frames\\ (for bug reports)
 F10  start / stop the profiler (profile.txt, for bug reports)
 
 There's no console window; to watch the log while playing, start it with
-LostPlanet2Recomp.exe --console. Settings are saved in lostplanet2.ini next to LostPlanet2Recomp.exe. Some (resolution,
+EatLeadRecomp.exe --console. Settings are saved in eatlead.ini next to EatLeadRecomp.exe. Some (resolution,
 language) apply at the next start. The first start picks settings to
 suit your graphics card.
 
@@ -118,18 +118,18 @@ ever look wrong after a driver update, delete game\\hdd\\shaders.
 
 Problems
 --------
-lostplanet2.log (next to LostPlanet2Recomp.exe) records what happened, including crash details.
+eatlead.log (next to EatLeadRecomp.exe) records what happened, including crash details.
 "Report a bug..." in the launcher zips the logs, settings and system info (nothing
 else) and opens the GitHub issue page. "Check for updates" compares this build with
 the latest release.
 
-This package contains code translated from your copy of Lost Planet 2: it is for your own
+This package contains code translated from your copy of Eat Lead: it is for your own
 use. Don't share it publicly. Each player needs their own copy of the game.
 """
 
 
 def find_exe():
-    for path in ("build/runtime/LostPlanet2Recomp.exe", "build/runtime/LostPlanet2Recomp"):
+    for path in ("build/runtime/EatLeadRecomp.exe", "build/runtime/EatLeadRecomp"):
         full = os.path.join(REPO, path)
         if os.path.exists(full):
             return full
@@ -153,7 +153,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     with open(os.path.join(REPO, "VERSION")) as v:
         version = v.read().strip()
-    ap.add_argument("--out", default=os.path.join(REPO, "dist", "lostplanet2-recomp-" + version), help="output folder")
+    ap.add_argument("--out", default=os.path.join(REPO, "dist", "eatlead-recomp-" + version), help="output folder")
     ap.add_argument("--with-game", action="store_true", help="copy game/extracted into the package (about 4.3 GB)")
     ap.add_argument("--with-saves", action="store_true",
                     help="copy game/hdd (saves, achievements, shader cache) into the package")
@@ -162,19 +162,19 @@ def main():
 
     exe = find_exe()
     if not exe:
-        sys.exit("No build/runtime/LostPlanet2Recomp.exe - run python tools/build.py first.")
+        sys.exit("No build/runtime/EatLeadRecomp.exe - run python tools/build.py first.")
     out = os.path.abspath(args.out)
     print(f"== Packaging {exe}\n   into {out}")
-    if os.path.exists(os.path.join(out, "LostPlanet2Recomp.exe")):
-        os.remove(os.path.join(out, "LostPlanet2Recomp.exe"))
+    if os.path.exists(os.path.join(out, "EatLeadRecomp.exe")):
+        os.remove(os.path.join(out, "EatLeadRecomp.exe"))
     os.makedirs(os.path.join(out, "game", "extracted"), exist_ok=True)
     os.makedirs(os.path.join(out, "game", "hdd"), exist_ok=True)
     shutil.copy2(exe, os.path.join(out, os.path.basename(exe)))
-    launcher = os.path.join(os.path.dirname(exe), "LostPlanet2Launcher.exe")
+    launcher = os.path.join(os.path.dirname(exe), "EatLeadLauncher.exe")
     if os.path.exists(launcher):
-        shutil.copy2(launcher, os.path.join(out, "Lost Planet 2 Launcher.exe"))
+        shutil.copy2(launcher, os.path.join(out, "Eat Lead Launcher.exe"))
     else:
-        print("   (no LostPlanet2Launcher.exe in the build - the package has the game only)")
+        print("   (no EatLeadLauncher.exe in the build - the package has the game only)")
     # HD button icons (the project's own drawings, assets/hd_textures).
     hd = os.path.join(REPO, "assets", "hd_textures")
     if os.path.isdir(hd):
@@ -183,7 +183,7 @@ def main():
     with open(os.path.join(out, "README.txt"), "w", newline="\r\n") as f:
         f.write(README)
     with open(os.path.join(out, "THIRD-PARTY-NOTICES.txt"), "w", newline="\r\n", encoding="utf-8") as f:
-        f.write("LostPlanet2Recomp.exe includes the following libraries.\n\n")
+        f.write("EatLeadRecomp.exe includes the following libraries.\n\n")
         for title, path in NOTICES:
             full = os.path.join(REPO, path)
             f.write("=" * 78 + "\n" + title + "\n" + "=" * 78 + "\n")
@@ -195,7 +195,7 @@ def main():
         f.write("=" * 78 + "\n" + NIS_NOTICE)
         f.write("=" * 78 + "\n" + SMAA_NOTICE)
         f.write("\nFFmpeg is used under the LGPL 2.1; its source is in the Xenia submodule\n"
-                "(thirdparty/xenia/third_party/FFmpeg) of the Lost Planet 2 Recomp source tree.\n")
+                "(thirdparty/xenia/third_party/FFmpeg) of the Eat Lead Recomp source tree.\n")
 
     game_src = os.path.join(REPO, "game", "extracted")
     if args.with_game:
@@ -210,9 +210,9 @@ def main():
             print("== Copying saves, achievements and shader cache")
             n = copy_tree(hdd_src, os.path.join(out, "game", "hdd"))
             print(f"   {n} files")
-    ini = os.path.join(REPO, "lostplanet2.ini")
-    if os.path.exists(ini) and not os.path.exists(os.path.join(out, "lostplanet2.ini")):
-        shutil.copy2(ini, os.path.join(out, "lostplanet2.ini"))   # your current settings as the starting point
+    ini = os.path.join(REPO, "eatlead.ini")
+    if os.path.exists(ini) and not os.path.exists(os.path.join(out, "eatlead.ini")):
+        shutil.copy2(ini, os.path.join(out, "eatlead.ini"))   # your current settings as the starting point
 
     if args.zip:
         zip_path = out.rstrip("\\/") + ".zip"
@@ -229,9 +229,9 @@ def main():
     print("\n== Done: " + out)
     if not has_game:
         print("   Put your extracted disc in game\\extracted (default.xex and the folders next to it),")
-        print("   or run again with --with-game. Then double-click \"Lost Planet 2 Launcher.exe\".")
+        print("   or run again with --with-game. Then double-click \"Eat Lead Launcher.exe\".")
     else:
-        print("   Double-click \"Lost Planet 2 Launcher.exe\" to play.")
+        print("   Double-click \"Eat Lead Launcher.exe\" to play.")
 
 
 if __name__ == "__main__":

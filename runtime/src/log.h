@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace lp2
+namespace el
 {
     void LogInit(const char* path);
     void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

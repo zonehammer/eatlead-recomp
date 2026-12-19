@@ -64,20 +64,20 @@ namespace
         }
         if (waited)
         {
-            lp2::TraceEvent('G', fence);
+            el::TraceEvent('G', fence);
             uint64_t us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                                        std::chrono::steady_clock::now() - start).count());
             uint64_t total = s_waitUs.fetch_add(us, std::memory_order_relaxed) + us;
             uint64_t n = s_waits.fetch_add(1, std::memory_order_relaxed) + 1;
             if ((n & (n - 1)) == 0 && n >= 1024)
-                lp2::Log("GPU fence waits: %llu, %llu reached the 2 ms limit, %llu ms waited in total",
+                el::Log("GPU fence waits: %llu, %llu reached the 2 ms limit, %llu ms waited in total",
                          (unsigned long long)n, (unsigned long long)s_timeouts.load(),
                          (unsigned long long)(total / 1000));
         }
     }
 }
 
-namespace lp2::renderer_host
+namespace el::renderer_host
 {
     void GpuProgress()
     {
@@ -95,7 +95,7 @@ extern "C" void __imp__sub_83066340(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_83066340)
 {
     // Called with sub_8305E9E0's registers still live: r31 = device, r30 = fence.
-    if (ctx.lr == kFenceLoopReturn && lp2::options::GpuWait())
+    if (ctx.lr == kFenceLoopReturn && el::options::GpuWait())
         WaitForFence(base, ctx.r31.u32, ctx.r30.u32);
     __imp__sub_83066340(ctx, base);
 }

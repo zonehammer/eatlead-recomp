@@ -17,10 +17,10 @@
 #include "log.h"
 #include "memory.h"
 
-namespace lp2
+namespace el
 {
-    // LP2_TRACE_XAM=1 logs the system-software imports (Xam*, XNotify*, XMsg*, XInput*,
-    // Xex*, XUser*, XContent*) with their arguments and results; LP2_TRACE_XAM=all logs
+    // EL_TRACE_XAM=1 logs the system-software imports (Xam*, XNotify*, XMsg*, XInput*,
+    // Xex*, XUser*, XContent*) with their arguments and results; EL_TRACE_XAM=all logs
     // every import. A call identical to the last one of that import (same caller,
     // arguments and result) is only counted, so polling doesn't flood the log.
     extern int g_importTrace;   // 0 off, 1 system software, 2 all
@@ -49,7 +49,7 @@ namespace lp2
     };
 }
 
-namespace lp2
+namespace el
 {
     // NtSuspendThread on another thread: it stops at its next import (threads.cpp).
     extern std::atomic<int> g_suspendRequests;
@@ -68,22 +68,22 @@ namespace lp2
 }
 
 // Each import is a thin wrapper (C++ linkage, matching PPC_EXTERN_FUNC in the generated
-// code) around its body, so LP2_TRACE_XAM can log calls and results (lp2::ImportTrace).
+// code) around its body, so EL_TRACE_XAM can log calls and results (el::ImportTrace).
 #define GUEST_IMPORT(name)                                                     \
-    static void lp2_import_##name(PPCContext& __restrict ctx, uint8_t* base);   \
+    static void el_import_##name(PPCContext& __restrict ctx, uint8_t* base);   \
     PPC_FUNC(__imp__##name)                                                    \
     {                                                                          \
-        lp2::ImportTrace trace_(#name, ctx);                                    \
-        if constexpr (lp2::TakesLock(#name))                                   \
-            lp2::SuspendPoint();                                               \
-        lp2_import_##name(ctx, base);                                           \
-        if constexpr (!lp2::TakesLock(#name))                                  \
-            lp2::SuspendPoint();                                               \
+        el::ImportTrace trace_(#name, ctx);                                    \
+        if constexpr (el::TakesLock(#name))                                   \
+            el::SuspendPoint();                                               \
+        el_import_##name(ctx, base);                                           \
+        if constexpr (!el::TakesLock(#name))                                  \
+            el::SuspendPoint();                                               \
     }                                                                          \
-    static void lp2_import_##name(PPCContext& __restrict ctx, [[maybe_unused]] uint8_t* base)
+    static void el_import_##name(PPCContext& __restrict ctx, [[maybe_unused]] uint8_t* base)
 
 
-namespace lp2
+namespace el
 {
     // ---- NTSTATUS / Win32 error values used by the kernel ----
     constexpr uint32_t STATUS_SUCCESS                 = 0x00000000;

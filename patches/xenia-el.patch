@@ -41,7 +41,7 @@ index 27b07ba28..9e8669247 100644
  namespace apu {
  
 -XmaContext::XmaContext() = default;
-+float (*lp2_xma_gain)(uint32_t input_phys) = nullptr;
++float (*el_xma_gain)(uint32_t input_phys) = nullptr;
  
 -XmaContext::~XmaContext() {
 -  if (av_context_) {
@@ -987,7 +987,7 @@ index 52e97ee47..f16140a6b 100644
 +// WET recomp: the gain for a context's output, by the physical address of the
 +// input buffer it's decoding (1 = as is, 0 = silent); used to mute the game's
 +// music while your own plays. Null: always 1.
-+extern float (*lp2_xma_gain)(uint32_t input_phys);
++extern float (*el_xma_gain)(uint32_t input_phys);
 +
  class XmaContext {
   public:
@@ -1207,7 +1207,7 @@ index 000000000..c0402b641
 +#if XE_WET_RUNTIME
 +namespace xe {
 +namespace gpu {
-+extern void (*lp2_log_hook)(const char* text);
++extern void (*el_log_hook)(const char* text);
 +}  // namespace gpu
 +}  // namespace xe
 +#endif
@@ -1773,14 +1773,14 @@ index 000000000..c0402b641
 +    // for a sound with another channel count) uses its first channel for both
 +    // (a null second channel crashed Conan); no channel at all is silence.
 +    if (av_frame_->data[0]) {
-+      const uint8_t* lp2_planes[2] = {
++      const uint8_t* el_planes[2] = {
 +          av_frame_->data[0],
 +          av_frame_->data[1] ? av_frame_->data[1] : av_frame_->data[0]};
-+      ConvertFrame(lp2_planes, bool(data->is_stereo), raw_frame_.data());
++      ConvertFrame(el_planes, bool(data->is_stereo), raw_frame_.data());
 +    }
-+    // WET: the game's music is muted while your own plays (lp2_xma_gain).
-+    if (lp2_xma_gain) {
-+      float gain = lp2_xma_gain(data->GetCurrentInputBufferAddress());
++    // WET: the game's music is muted while your own plays (el_xma_gain).
++    if (el_xma_gain) {
++      float gain = el_xma_gain(data->GetCurrentInputBufferAddress());
 +      size_t samples = (kBytesPerFrameChannel << data->is_stereo) / 2;
 +      if (gain <= 0.0f) {
 +        std::memset(raw_frame_.data(), 0, samples * 2);
@@ -2179,13 +2179,13 @@ index 000000000..c0402b641
 +    {
 +      static std::atomic<uint32_t> errors{0};
 +      uint32_t n = ++errors;
-+      if (xe::gpu::lp2_log_hook && (n <= 100 || (n & (n - 1)) == 0)) {
++      if (xe::gpu::el_log_hook && (n <= 100 || (n & (n - 1)) == 0)) {
 +        char text[200];
 +        std::snprintf(text, sizeof(text),
 +                      "Sound: XMA context %u couldn't decode a frame: %s "
 +                      "(#%u)",
 +                      id(), errbuf, n);
-+        xe::gpu::lp2_log_hook(text);
++        xe::gpu::el_log_hook(text);
 +      }
 +    }
 +#endif
@@ -2429,7 +2429,7 @@ index 000000000..1a236bf2e
 +#if XE_WET_RUNTIME
 +namespace xe {
 +namespace gpu {
-+extern void (*lp2_log_hook)(const char* text);
++extern void (*el_log_hook)(const char* text);
 +}  // namespace gpu
 +}  // namespace xe
 +#endif
@@ -3014,13 +3014,13 @@ index 000000000..1a236bf2e
 +      {
 +        static std::atomic<uint32_t> errors{0};
 +        uint32_t n = ++errors;
-+        if (xe::gpu::lp2_log_hook && (n <= 100 || (n & (n - 1)) == 0)) {
++        if (xe::gpu::el_log_hook && (n <= 100 || (n & (n - 1)) == 0)) {
 +          char text[128];
 +          std::snprintf(text, sizeof(text),
 +                        "Sound: XMA context %u couldn't decode a packet "
 +                        "(#%u) - a short gap in that sound",
 +                        id(), n);
-+          xe::gpu::lp2_log_hook(text);
++          xe::gpu::el_log_hook(text);
 +        }
 +      }
 +#endif
@@ -3048,17 +3048,17 @@ index 000000000..1a236bf2e
 +      if (!av_frame_->data[0]) {
 +        std::memset(raw_frame_.data(), 0, raw_frame_.size());
 +      } else {
-+        const uint8_t* lp2_planes[2] = {
++        const uint8_t* el_planes[2] = {
 +            av_frame_->data[0],
 +            av_frame_->data[1] ? av_frame_->data[1] : av_frame_->data[0]};
-+        ConvertFrame(lp2_planes, bool(data->is_stereo), raw_frame_.data());
++        ConvertFrame(el_planes, bool(data->is_stereo), raw_frame_.data());
 +      }
 +#else
 +      ConvertFrame((const uint8_t**)av_frame_->data, bool(data->is_stereo),
 +                   raw_frame_.data());
 +#endif
-+      if (lp2_xma_gain) {
-+        float gain = lp2_xma_gain(data->current_buffer
++      if (el_xma_gain) {
++        float gain = el_xma_gain(data->current_buffer
 +                                      ? data->input_buffer_1_ptr
 +                                      : data->input_buffer_0_ptr);
 +        size_t samples = (kBytesPerFrameChannel << data->is_stereo) / 2;
@@ -3320,7 +3320,7 @@ index 000000000..243bd5074
 @@ -0,0 +1,97 @@
 +/**
 + * WET: mainline Xenia's XMA decoder (the one used up to 0.1.3), kept as a
-+ * fallback next to Xenia Canary's (xma_context_new): LP2_XMA_DECODER=old.
++ * fallback next to Xenia Canary's (xma_context_new): EL_XMA_DECODER=old.
 + */
 +#ifndef XENIA_APU_XMA_CONTEXT_OLD_WET_H_
 +#define XENIA_APU_XMA_CONTEXT_OLD_WET_H_
@@ -3600,61 +3600,61 @@ index ce08d19bd..5a67b6556 100644
  namespace gpu {
  
 +#if XE_WET_RUNTIME
-+void (*lp2_gpu_progress)() = nullptr;
-+void (*lp2_log_hook)(const char* text) = nullptr;
-+int lp2_real_occlusion = 0;
++void (*el_gpu_progress)() = nullptr;
++void (*el_log_hook)(const char* text) = nullptr;
++int el_real_occlusion = 0;
 +#endif
 +
 +#if XE_WET_RUNTIME
-+int lp2_draw_trace_frames = 0;
-+std::atomic<uint64_t> lp2_skip_shader{0};
-+std::atomic<bool> lp2_collect_shaders{false};
-+std::mutex lp2_shaders_lock;
-+std::map<uint64_t, uint32_t> lp2_shaders_seen;
-+int lp2_texture_dump_frames = 0;
-+std::atomic<bool> lp2_force_aniso{false};
-+std::atomic<float> lp2_film_grain{1.0f};
-+uint64_t lp2_grain_ps_hash = 0xEB5E3543D07E32D1ull;
-+uint32_t lp2_grain_const = (256 + 14) * 4;  // pixel shader c14.x
-+std::atomic<uint32_t> lp2_display_aspect_x{1280};
-+std::atomic<uint32_t> lp2_display_aspect_y{720};
-+std::atomic<float> lp2_hud_squeeze{1.0f};
++int el_draw_trace_frames = 0;
++std::atomic<uint64_t> el_skip_shader{0};
++std::atomic<bool> el_collect_shaders{false};
++std::mutex el_shaders_lock;
++std::map<uint64_t, uint32_t> el_shaders_seen;
++int el_texture_dump_frames = 0;
++std::atomic<bool> el_force_aniso{false};
++std::atomic<float> el_film_grain{1.0f};
++uint64_t el_grain_ps_hash = 0xEB5E3543D07E32D1ull;
++uint32_t el_grain_const = (256 + 14) * 4;  // pixel shader c14.x
++std::atomic<uint32_t> el_display_aspect_x{1280};
++std::atomic<uint32_t> el_display_aspect_y{720};
++std::atomic<float> el_hud_squeeze{1.0f};
 +
-+uint64_t lp2_border_ps_hash = 0xA4A965C189287B99ull;
-+std::atomic<bool> lp2_hide_borders{false};
++uint64_t el_border_ps_hash = 0xA4A965C189287B99ull;
++std::atomic<bool> el_hide_borders{false};
 +
 +namespace {
 +// The frame (swap count) the composite was last drawn in, and whether the draws
 +// since are still the border rectangles that directly follow it.
-+uint32_t lp2_composite_frame = ~0u;
-+bool lp2_in_borders = false;
++uint32_t el_composite_frame = ~0u;
++bool el_in_borders = false;
 +}  // namespace
 +
 +bool FrIsBorderDraw(const Shader* pixel_shader, uint32_t swap_count) {
 +  uint64_t hash = pixel_shader ? pixel_shader->ucode_data_hash() : 0;
-+  if (hash == lp2_grain_ps_hash) {
-+    lp2_composite_frame = swap_count;
-+    lp2_in_borders = true;
++  if (hash == el_grain_ps_hash) {
++    el_composite_frame = swap_count;
++    el_in_borders = true;
 +    return false;
 +  }
-+  if (lp2_in_borders &&
-+      (hash != lp2_border_ps_hash || lp2_composite_frame != swap_count)) {
-+    lp2_in_borders = false;
++  if (el_in_borders &&
++      (hash != el_border_ps_hash || el_composite_frame != swap_count)) {
++    el_in_borders = false;
 +  }
-+  return lp2_in_borders;
++  return el_in_borders;
 +}
 +
 +float FrHudSqueeze(const Shader* pixel_shader, uint32_t swap_count) {
 +  // Draws after the composite in the same frame are the HUD - except the
 +  // border rectangles, which span the whole screen.
 +  if (FrIsBorderDraw(pixel_shader, swap_count) ||
-+      lp2_composite_frame != swap_count ||
-+      (pixel_shader && pixel_shader->ucode_data_hash() == lp2_grain_ps_hash)) {
++      el_composite_frame != swap_count ||
++      (pixel_shader && pixel_shader->ucode_data_hash() == el_grain_ps_hash)) {
 +    return 1.0f;
 +  }
-+  return lp2_hud_squeeze.load(std::memory_order_relaxed);
++  return el_hud_squeeze.load(std::memory_order_relaxed);
 +}
-+void (*lp2_register_sync_hook)() = nullptr;
++void (*el_register_sync_hook)() = nullptr;
 +
 +#if XE_WET_RUNTIME
 +// WET diagnostics: WAIT_REG_MEM waits that didn't match at once - what they
@@ -3665,31 +3665,31 @@ index ce08d19bd..5a67b6556 100644
 +  uint32_t ref = 0, mask = 0;
 +  uint64_t count = 0, total_us = 0, max_us = 0;
 +};
-+FrWaitStat lp2_wait_stats[24];
-+uint64_t lp2_wait_total = 0, lp2_wait_total_us = 0;
++FrWaitStat el_wait_stats[24];
++uint64_t el_wait_total = 0, el_wait_total_us = 0;
 +
 +void FrNoteWait(bool is_memory, uint32_t wait_info, uint32_t address,
 +                 uint32_t ref, uint32_t mask, uint64_t us) {
 +  uint64_t key = (uint64_t(is_memory) << 63) | (uint64_t(wait_info & 0xFF) << 40) |
 +                 address;
 +  FrWaitStat* slot = nullptr;
-+  for (auto& s : lp2_wait_stats) {
++  for (auto& s : el_wait_stats) {
 +    if (s.count && s.key == key) { slot = &s; break; }
 +    if (!s.count && !slot) slot = &s;
 +  }
-+  if (!slot) slot = &lp2_wait_stats[23];
++  if (!slot) slot = &el_wait_stats[23];
 +  if (!slot->count) { slot->key = key; }
 +  slot->ref = ref;
 +  slot->mask = mask;
 +  slot->count++;
 +  slot->total_us += us;
 +  slot->max_us = std::max(slot->max_us, us);
-+  lp2_wait_total++;
-+  lp2_wait_total_us += us;
-+  if (lp2_wait_total >= 1024 && !(lp2_wait_total & (lp2_wait_total - 1))) {
++  el_wait_total++;
++  el_wait_total_us += us;
++  if (el_wait_total >= 1024 && !(el_wait_total & (el_wait_total - 1))) {
 +    XELOGW("DS WAIT_REG_MEM: {} waits that didn't match at once, {} ms in total",
-+           lp2_wait_total, lp2_wait_total_us / 1000);
-+    for (auto& s : lp2_wait_stats) {
++           el_wait_total, el_wait_total_us / 1000);
++    for (auto& s : el_wait_stats) {
 +      if (!s.count) continue;
 +      XELOGW("  {} {:08X} func {} ref {:08X} mask {:08X}: {} waits, {} ms, max {} us",
 +             (s.key >> 63) ? "mem" : "reg", uint32_t(s.key & 0xFFFFFFFF),
@@ -3866,18 +3866,18 @@ index ce08d19bd..5a67b6556 100644
 +  }
 +}
 +
-+void (*lp2_texture_seen)(uint32_t, uint8_t*, uint32_t, uint32_t, uint32_t,
++void (*el_texture_seen)(uint32_t, uint8_t*, uint32_t, uint32_t, uint32_t,
 +                         bool, uint32_t, uint32_t, uint32_t, uint8_t*, uint32_t,
 +                         uint32_t) = nullptr;
-+std::atomic<bool> lp2_texture_recheck{false};
-+std::atomic<bool> lp2_texture_hd_refresh{false};
-+bool (*lp2_texture_replace)(uint32_t, uint32_t, uint32_t, bool, uint32_t,
++std::atomic<bool> el_texture_recheck{false};
++std::atomic<bool> el_texture_hd_refresh{false};
++bool (*el_texture_replace)(uint32_t, uint32_t, uint32_t, bool, uint32_t,
 +                             uint32_t, const uint8_t*, uint32_t&,
 +                             std::vector<uint8_t>*) = nullptr;
 +
 +void FrCheckTextures(const RegisterFile& regs, Memory& memory,
 +                      const Shader* pixel_shader) {
-+  if (!pixel_shader || !lp2_texture_seen) return;
++  if (!pixel_shader || !el_texture_seen) return;
 +  // Address -> the first 16 bytes when last looked at (cheap to compare per draw).
 +  // (Also the last 16 bytes of the base level: a texture streamed in after its
 +  // first draw changes there before its start.)
@@ -3886,7 +3886,7 @@ index ce08d19bd..5a67b6556 100644
 +    uint32_t base_size;
 +  };
 +  static std::unordered_map<uint32_t, Seen> s_seen;
-+  if (lp2_texture_recheck.exchange(false)) s_seen.clear();
++  if (el_texture_recheck.exchange(false)) s_seen.clear();
 +  for (const Shader::TextureBinding& tb : pixel_shader->texture_bindings()) {
 +    xenos::xe_gpu_texture_fetch_t f = regs.GetTextureFetch(tb.fetch_constant);
 +    if (f.type != xenos::FetchConstantType::kTexture ||
@@ -3921,7 +3921,7 @@ index ce08d19bd..5a67b6556 100644
 +    uint8_t* mip_data =
 +        mip_addr && mip_size ? memory.TranslatePhysical<uint8_t*>(mip_addr)
 +                             : nullptr;
-+    lp2_texture_seen(addr, data, uint32_t(f.format), w, h, f.tiled != 0,
++    el_texture_seen(addr, data, uint32_t(f.format), w, h, f.tiled != 0,
 +                     uint32_t(f.endianness), pitch_b, mip_data ? mip_addr : 0,
 +                     mip_data, mip_data ? mip_size : 0, base_size);
 +    std::memcpy(first.data(), data, 16);
@@ -3965,7 +3965,7 @@ index ce08d19bd..5a67b6556 100644
        xe::store_and_swap<uint32_t>(
            memory_->TranslatePhysical(read_ptr_writeback_ptr_), read_ptr_index_);
      }
-+    LP2_GPU_PROGRESS();
++    EL_GPU_PROGRESS();
  
      // FIXME: We're supposed to process the WAIT_UNTIL register at this point,
      // but no games seem to actually use it.
@@ -3973,7 +3973,7 @@ index ce08d19bd..5a67b6556 100644
        uint32_t scratch_addr = regs.values[XE_GPU_REG_SCRATCH_ADDR];
        uint32_t mem_addr = scratch_addr + (scratch_reg * 4);
        xe::store_and_swap<uint32_t>(memory_->TranslatePhysical(mem_addr), value);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
      }
    } else {
      switch (index) {
@@ -3993,11 +3993,11 @@ index ce08d19bd..5a67b6556 100644
 +void CommandProcessor::FrWriteRegistersFromRing(RingBuffer* reader,
 +                                                 uint32_t index,
 +                                                 uint32_t count) {
-+  if (lp2_packet_scratch_.size() < count) {
-+    lp2_packet_scratch_.resize(std::max<size_t>(count, 4096));
++  if (el_packet_scratch_.size() < count) {
++    el_packet_scratch_.resize(std::max<size_t>(count, 4096));
 +  }
-+  reader->Read(lp2_packet_scratch_.data(), count * sizeof(uint32_t));
-+  FrWriteRegistersBE(index, lp2_packet_scratch_.data(), count);
++  reader->Read(el_packet_scratch_.data(), count * sizeof(uint32_t));
++  FrWriteRegistersBE(index, el_packet_scratch_.data(), count);
 +}
 +#endif
 +
@@ -4022,26 +4022,26 @@ index ce08d19bd..5a67b6556 100644
        break;
      case PM4_MEM_WRITE:
        result = ExecutePacketType3_MEM_WRITE(reader, packet, count);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
        break;
      case PM4_COND_WRITE:
        result = ExecutePacketType3_COND_WRITE(reader, packet, count);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
        break;
      case PM4_EVENT_WRITE:
        result = ExecutePacketType3_EVENT_WRITE(reader, packet, count);
        break;
      case PM4_EVENT_WRITE_SHD:
        result = ExecutePacketType3_EVENT_WRITE_SHD(reader, packet, count);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
        break;
      case PM4_EVENT_WRITE_EXT:
        result = ExecutePacketType3_EVENT_WRITE_EXT(reader, packet, count);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
        break;
      case PM4_EVENT_WRITE_ZPD:
        result = ExecutePacketType3_EVENT_WRITE_ZPD(reader, packet, count);
-+      LP2_GPU_PROGRESS();
++      EL_GPU_PROGRESS();
        break;
      case PM4_DRAW_INDX:
        result = ExecutePacketType3_DRAW_INDX(reader, packet, count);
@@ -4085,12 +4085,12 @@ index ce08d19bd..5a67b6556 100644
  
    ++counter_;
 +#if XE_WET_RUNTIME
-+  ++lp2_swap_count_;
-+  if (lp2_draw_trace_frames > 0) {
++  ++el_swap_count_;
++  if (el_draw_trace_frames > 0) {
 +    XELOGW("DRAWTRACE: ---- swap {} ----", counter_);
-+    --lp2_draw_trace_frames;
++    --el_draw_trace_frames;
 +  }
-+  if (lp2_texture_dump_frames > 0 && --lp2_texture_dump_frames == 0)
++  if (el_texture_dump_frames > 0 && --el_texture_dump_frames == 0)
 +    XELOGW("Textures: saved what this frame's draws read to texdump");
 +#endif
    return true;
@@ -4103,20 +4103,20 @@ index ce08d19bd..5a67b6556 100644
 +#if XE_WET_RUNTIME
 +  // The game's wait after a swap for its vblank handler to clear the flip
 +  // flag (memory == 0) - see FrCpFlipWait.
-+  const bool lp2_flip_wait =
++  const bool el_flip_wait =
 +      is_memory && (wait_info & 7) == 3 && ref == 0 && mask == 0xFFFFFFFF;
 +  // WET diagnostics: which waits the title issues and how long they take.
-+  uint32_t lp2_wait_loops = 0;
-+  std::chrono::steady_clock::time_point lp2_wait_start{};
++  uint32_t el_wait_loops = 0;
++  std::chrono::steady_clock::time_point el_wait_start{};
 +#endif
    do {
 +#if XE_WET_RUNTIME
 +    // Registers the title writes through MMIO reach the register file via the
 +    // runtime's GPU thread; ask it to look now.
-+    if (!is_memory && (lp2_wait_loops & 63) == 1 && lp2_register_sync_hook) {
-+      lp2_register_sync_hook();
++    if (!is_memory && (el_wait_loops & 63) == 1 && el_register_sync_hook) {
++      el_register_sync_hook();
 +    }
-+    ++lp2_wait_loops;
++    ++el_wait_loops;
 +#endif
      uint32_t value = value_ref;
      if (is_memory) {
@@ -4126,9 +4126,9 @@ index ce08d19bd..5a67b6556 100644
          break;
      }
 +#if XE_WET_RUNTIME
-+    if (!matched && lp2_wait_loops == 1) {
-+      lp2_wait_start = std::chrono::steady_clock::now();
-+      if (lp2_flip_wait) {
++    if (!matched && el_wait_loops == 1) {
++      el_wait_start = std::chrono::steady_clock::now();
++      if (el_flip_wait) {
 +        FrCpFlipWait(false);
 +      }
 +    }
@@ -4158,13 +4158,13 @@ index ce08d19bd..5a67b6556 100644
      }
    } while (!matched);
 +#if XE_WET_RUNTIME
-+  if (lp2_flip_wait) {
++  if (el_flip_wait) {
 +    FrCpFlipWait(true);
 +  }
-+  if (lp2_wait_loops > 1) {
++  if (el_wait_loops > 1) {
 +    FrNoteWait(is_memory, wait_info, poll_reg_addr, ref, mask,
 +                uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
-+                             std::chrono::steady_clock::now() - lp2_wait_start)
++                             std::chrono::steady_clock::now() - el_wait_start)
 +                             .count()));
 +  }
 +#endif
@@ -4176,7 +4176,7 @@ index ce08d19bd..5a67b6556 100644
      bool is_end_via_z_fail = pSampleCounts->ZFail_A == kQueryFinished &&
                               pSampleCounts->ZFail_B == kQueryFinished;
 +#if XE_WET_RUNTIME
-+    if (lp2_real_occlusion &&
++    if (el_real_occlusion &&
 +        FrOcclusionEvent(is_end_via_z_pass || is_end_via_z_fail,
 +                          register_file_->values[XE_GPU_REG_RB_SAMPLE_COUNT_ADDR])) {
 +      return true;
@@ -4187,12 +4187,12 @@ index ce08d19bd..5a67b6556 100644
 +    if (is_end_via_z_pass || is_end_via_z_fail) {
 +      static uint32_t queries = 0;
 +      uint32_t n = ++queries;
-+      if (lp2_log_hook && (n & (n - 1)) == 0) {
++      if (el_log_hook && (n & (n - 1)) == 0) {
 +        char text[120];
 +        std::snprintf(text, sizeof(text),
 +                      "GPU: occlusion query #%u answered with %d samples", n,
 +                      fake_sample_count);
-+        lp2_log_hook(text);
++        el_log_hook(text);
 +      }
 +    }
 +#endif
@@ -4285,19 +4285,19 @@ index ffc8eeffa..272de1400 100644
 +// WET: called after the command processor writes something the title may be
 +// waiting for (fences: MEM_WRITE, COND_WRITE, EVENT_WRITE*, scratch registers,
 +// the read pointer write-back).
-+extern void (*lp2_gpu_progress)();
++extern void (*el_gpu_progress)();
 +// WET: writes a line to the runtime's own log (with its timestamps), if set.
-+extern void (*lp2_log_hook)(const char* text);
++extern void (*el_log_hook)(const char* text);
 +// Real (host) occlusion queries instead of a fixed answer (D3D12).
-+extern int lp2_real_occlusion;
++extern int el_real_occlusion;
 +inline void FrGpuProgress() {
-+  if (lp2_gpu_progress) {
-+    lp2_gpu_progress();
++  if (el_gpu_progress) {
++    el_gpu_progress();
 +  }
 +}
-+#define LP2_GPU_PROGRESS() FrGpuProgress()
++#define EL_GPU_PROGRESS() FrGpuProgress()
 +#else
-+#define LP2_GPU_PROGRESS()
++#define EL_GPU_PROGRESS()
 +#endif
 +
 +
@@ -4305,25 +4305,25 @@ index ffc8eeffa..272de1400 100644
  class Shader;
  
 +#if XE_WET_RUNTIME
-+// WET: >0 while draws are being traced (diagnostics, F9 / LP2_DRAW_TRACE_AT).
-+extern int lp2_draw_trace_frames;
++// WET: >0 while draws are being traced (diagnostics, F9 / EL_DRAW_TRACE_AT).
++extern int el_draw_trace_frames;
 +// WET pass probe (finding which drawing pass makes a picture defect): draws
 +// whose pixel shader (or, without one, vertex shader) hash is
-+// lp2_skip_shader are skipped; while lp2_collect_shaders is set, every
-+// draw's hash is counted in lp2_shaders_seen.
-+extern std::atomic<uint64_t> lp2_skip_shader;
-+extern std::atomic<bool> lp2_collect_shaders;
-+extern std::mutex lp2_shaders_lock;
-+extern std::map<uint64_t, uint32_t> lp2_shaders_seen;
++// el_skip_shader are skipped; while el_collect_shaders is set, every
++// draw's hash is counted in el_shaders_seen.
++extern std::atomic<uint64_t> el_skip_shader;
++extern std::atomic<bool> el_collect_shaders;
++extern std::mutex el_shaders_lock;
++extern std::map<uint64_t, uint32_t> el_shaders_seen;
 +// WET: >0 while the textures draws read are saved to texdump\ (Ctrl+F9).
-+extern int lp2_texture_dump_frames;
++extern int el_texture_dump_frames;
 +// WET: 16x anisotropic filtering for trilinear-filtered, mipmapped textures
 +// (the world's surfaces; UI, render targets and point-sampled lookups stay).
-+extern std::atomic<bool> lp2_force_aniso;
++extern std::atomic<bool> el_force_aniso;
 +inline bool FrForceAniso(const xenos::xe_gpu_texture_fetch_t& fetch,
 +                          xenos::TextureFilter min_filter,
 +                          xenos::TextureFilter mip_filter) {
-+  return lp2_force_aniso.load(std::memory_order_relaxed) &&
++  return el_force_aniso.load(std::memory_order_relaxed) &&
 +         fetch.dimension == xenos::DataDimension::k2DOrStacked &&
 +         fetch.mip_max_level > fetch.mip_min_level &&
 +         min_filter == xenos::TextureFilter::kLinear &&
@@ -4338,48 +4338,48 @@ index ffc8eeffa..272de1400 100644
 +// data, format, width, height, tiled, endianness, pitch in blocks.
 +// After those: the mip levels' physical address, host pointer and size (0 if
 +// none), and the base level's size in bytes.
-+extern void (*lp2_texture_seen)(uint32_t, uint8_t*, uint32_t, uint32_t,
++extern void (*el_texture_seen)(uint32_t, uint8_t*, uint32_t, uint32_t,
 +                                uint32_t, bool, uint32_t, uint32_t, uint32_t,
 +                                uint8_t*, uint32_t, uint32_t);
-+// HD replacement of a guest texture (LP2 button icons). Arguments: format,
++// HD replacement of a guest texture (EL button icons). Arguments: format,
 +// width, height, tiled, endianness, pitch in blocks, the base level's data.
 +// With rgba null: whether to replace it, and the scale (2-8). With rgba: fills
 +// it with the RGBA8 base level at that scale (the guest texture enlarged when
 +// the replacement no longer matches).
-+extern bool (*lp2_texture_replace)(uint32_t, uint32_t, uint32_t, bool,
++extern bool (*el_texture_replace)(uint32_t, uint32_t, uint32_t, bool,
 +                                    uint32_t, uint32_t, const uint8_t*,
 +                                    uint32_t&, std::vector<uint8_t>*);
 +// Set to look at every texture again (an outfit colour changed).
-+extern std::atomic<bool> lp2_texture_recheck;
++extern std::atomic<bool> el_texture_recheck;
 +// Set to load every HD replacement again (the button prompts changed).
-+extern std::atomic<bool> lp2_texture_hd_refresh;
++extern std::atomic<bool> el_texture_hd_refresh;
 +void FrCheckTextures(const RegisterFile& regs, Memory& memory,
 +                      const Shader* pixel_shader);
 +// WET: film grain strength (1 = the game's own). The final composite pixel
-+// shader (ucode hash lp2_grain_ps_hash) adds procedural grain scaled by one of
-+// its float constants (register offset lp2_grain_const from constant 0).
-+extern std::atomic<float> lp2_film_grain;
-+extern uint64_t lp2_grain_ps_hash;
-+extern uint32_t lp2_grain_const;
++// shader (ucode hash el_grain_ps_hash) adds procedural grain scaled by one of
++// its float constants (register offset el_grain_const from constant 0).
++extern std::atomic<float> el_film_grain;
++extern uint64_t el_grain_ps_hash;
++extern uint32_t el_grain_const;
 +// WET: the shape the output is presented at (default 1280:720; widescreen sets
 +// the window's, and the game's projection is widened to match).
-+extern std::atomic<uint32_t> lp2_display_aspect_x;
-+extern std::atomic<uint32_t> lp2_display_aspect_y;
++extern std::atomic<uint32_t> el_display_aspect_x;
++extern std::atomic<uint32_t> el_display_aspect_y;
 +// WET: widescreen HUD. Draws after the final composite (the film grain pixel
 +// shader) in a frame are the HUD and menus; their x is multiplied by this (16:9
 +// width / display width, 1 = off) so they stay 16:9 in the middle of the screen.
-+extern std::atomic<float> lp2_hud_squeeze;
++extern std::atomic<float> el_hud_squeeze;
 +// Called per draw by the backends: the factor for this draw (1 = leave it).
 +float FrHudSqueeze(const Shader* pixel_shader, uint32_t swap_count);
 +// WET: the screen-edge frame (vignette / cinematic borders): solid rectangles
-+// (pixel shader lp2_border_ps_hash) drawn straight after the final composite.
-+// They're never squeezed; with lp2_hide_borders they're not drawn at all.
-+extern uint64_t lp2_border_ps_hash;
-+extern std::atomic<bool> lp2_hide_borders;
++// (pixel shader el_border_ps_hash) drawn straight after the final composite.
++// They're never squeezed; with el_hide_borders they're not drawn at all.
++extern uint64_t el_border_ps_hash;
++extern std::atomic<bool> el_hide_borders;
 +// True for this draw if it's one of those border rectangles.
 +bool FrIsBorderDraw(const Shader* pixel_shader, uint32_t swap_count);
 +// Called while WAIT_REG_MEM polls a register (set by the runtime).
-+extern void (*lp2_register_sync_hook)();
++extern void (*el_register_sync_hook)();
 +// Draw trace helpers shared by the backends.
 +void FrTraceDraw(const RegisterFile& regs, const Memory& memory,
 +                  const Shader& vertex_shader, const Shader* pixel_shader,
@@ -4409,7 +4409,7 @@ index ffc8eeffa..272de1400 100644
    uint32_t counter() const { return counter_; }
 +#if XE_WET_RUNTIME
 +  // WET: guest frames presented (counter_ also counts vsync ticks).
-+  uint32_t lp2_swap_count() const { return lp2_swap_count_; }
++  uint32_t el_swap_count() const { return el_swap_count_; }
 +#endif
    void increment_counter() { counter_++; }
  
@@ -4427,7 +4427,7 @@ index ffc8eeffa..272de1400 100644
 +  // Reads count dwords from the ring buffer and writes them as above.
 +  void FrWriteRegistersFromRing(RingBuffer* reader, uint32_t index,
 +                                 uint32_t count);
-+  std::vector<uint32_t> lp2_packet_scratch_;
++  std::vector<uint32_t> el_packet_scratch_;
 +#endif
  
    const reg::DC_LUT_30_COLOR* gamma_ramp_256_entry_table() const {
@@ -4449,7 +4449,7 @@ index ffc8eeffa..272de1400 100644
  
    uint32_t counter_ = 0;
 +#if XE_WET_RUNTIME
-+  std::atomic<uint32_t> lp2_swap_count_{0};
++  std::atomic<uint32_t> el_swap_count_{0};
 +#endif
  
    uint32_t primary_buffer_ptr_ = 0;
@@ -4481,10 +4481,10 @@ index 0ec70a7d1..659e38b24 100644
              "D3D12");
  
 +#if XE_WET_RUNTIME
-+#include "xenia/gpu/d3d12/lp2_colour.h"
-+#include "xenia/gpu/d3d12/lp2_readback.h"
-+#include "xenia/gpu/d3d12/lp2_smaa.h"
-+#include "xenia/gpu/d3d12/lp2_smaa_tex.h"
++#include "xenia/gpu/d3d12/el_colour.h"
++#include "xenia/gpu/d3d12/el_readback.h"
++#include "xenia/gpu/d3d12/el_smaa.h"
++#include "xenia/gpu/d3d12/el_smaa_tex.h"
 +#endif
 +
  namespace xe {
@@ -4492,26 +4492,26 @@ index 0ec70a7d1..659e38b24 100644
  namespace d3d12 {
  
 +#if XE_WET_RUNTIME
-+std::atomic<bool> lp2_refresh_memory_every_frame{false};
-+std::atomic<int> lp2_readback_resolve{0};
-+std::atomic<int> lp2_brightness{0}, lp2_contrast{100}, lp2_gamma{100},
-+    lp2_saturation{100};
-+std::atomic<int> lp2_screen_filter{0}, lp2_screen_filter_strength{100};
++std::atomic<bool> el_refresh_memory_every_frame{false};
++std::atomic<int> el_readback_resolve{0};
++std::atomic<int> el_brightness{0}, el_contrast{100}, el_gamma{100},
++    el_saturation{100};
++std::atomic<int> el_screen_filter{0}, el_screen_filter_strength{100};
 +
 +ID3D12PipelineState* D3D12CommandProcessor::FrColourPipeline(int variant) {
-+  if (!lp2_colour_pipelines_tried_[variant]) {
-+    lp2_colour_pipelines_tried_[variant] = true;
-+    std::vector<uint8_t> code = lp2_colour::Compile(variant);
++  if (!el_colour_pipelines_tried_[variant]) {
++    el_colour_pipelines_tried_[variant] = true;
++    std::vector<uint8_t> code = el_colour::Compile(variant);
 +    if (!code.empty()) {
-+      *(lp2_colour_pipelines_[variant].ReleaseAndGetAddressOf()) =
++      *(el_colour_pipelines_[variant].ReleaseAndGetAddressOf()) =
 +          ui::d3d12::util::CreateComputePipeline(
 +              GetD3D12Provider().GetDevice(), code.data(), code.size(),
 +              apply_gamma_root_signature_.Get());
 +    }
 +    XELOGW("Colour adjustment: pass {} {}", variant,
-+           lp2_colour_pipelines_[variant] ? "ready" : "unavailable");
++           el_colour_pipelines_[variant] ? "ready" : "unavailable");
 +  }
-+  return lp2_colour_pipelines_[variant].Get();
++  return el_colour_pipelines_[variant].Get();
 +}
 +#endif
 +
@@ -4526,7 +4526,7 @@ index 0ec70a7d1..659e38b24 100644
 +#if XE_WET_RUNTIME
 +  // WET: GPU timestamps for the frame time breakdown (diagnostics only, so a
 +  // failure here just leaves it off).
-+  if (!std::getenv("LP2_NO_GPU_TIMING")) {
++  if (!std::getenv("EL_NO_GPU_TIMING")) {
 +    UINT64 frequency = 0;
 +    D3D12_QUERY_HEAP_DESC ts_heap_desc = {};
 +    ts_heap_desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
@@ -4538,15 +4538,15 @@ index 0ec70a7d1..659e38b24 100644
 +    if (SUCCEEDED(direct_queue->GetTimestampFrequency(&frequency)) &&
 +        frequency &&
 +        SUCCEEDED(device->CreateQueryHeap(&ts_heap_desc,
-+                                          IID_PPV_ARGS(&lp2_ts_heap_))) &&
++                                          IID_PPV_ARGS(&el_ts_heap_))) &&
 +        SUCCEEDED(device->CreateCommittedResource(
 +            &ui::d3d12::util::kHeapPropertiesReadback, D3D12_HEAP_FLAG_NONE,
 +            &ts_buffer_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-+            IID_PPV_ARGS(&lp2_ts_readback_)))) {
-+      lp2_ts_us_per_tick_ = 1000000.0 / double(frequency);
++            IID_PPV_ARGS(&el_ts_readback_)))) {
++      el_ts_us_per_tick_ = 1000000.0 / double(frequency);
 +    } else {
-+      ui::d3d12::util::ReleaseAndNull(lp2_ts_heap_);
-+      ui::d3d12::util::ReleaseAndNull(lp2_ts_readback_);
++      ui::d3d12::util::ReleaseAndNull(el_ts_heap_);
++      ui::d3d12::util::ReleaseAndNull(el_ts_readback_);
 +      XELOGW("DS: GPU timing unavailable");
 +    }
 +  }
@@ -4560,17 +4560,17 @@ index 0ec70a7d1..659e38b24 100644
    AwaitAllQueueOperationsCompletion();
  
 +#if XE_WET_RUNTIME
-+  ui::d3d12::util::ReleaseAndNull(lp2_ts_heap_);
-+  ui::d3d12::util::ReleaseAndNull(lp2_ts_readback_);
-+  lp2_ts_frame_ = false;
-+  if (lp2_oq_readback_ && lp2_oq_mapping_) {
-+    lp2_oq_readback_->Unmap(0, nullptr);
++  ui::d3d12::util::ReleaseAndNull(el_ts_heap_);
++  ui::d3d12::util::ReleaseAndNull(el_ts_readback_);
++  el_ts_frame_ = false;
++  if (el_oq_readback_ && el_oq_mapping_) {
++    el_oq_readback_->Unmap(0, nullptr);
 +  }
-+  lp2_oq_mapping_ = nullptr;
-+  ui::d3d12::util::ReleaseAndNull(lp2_oq_heap_);
-+  ui::d3d12::util::ReleaseAndNull(lp2_oq_readback_);
-+  lp2_oq_pending_.clear();
-+  lp2_oq_open_ = -1;
++  el_oq_mapping_ = nullptr;
++  ui::d3d12::util::ReleaseAndNull(el_oq_heap_);
++  ui::d3d12::util::ReleaseAndNull(el_oq_readback_);
++  el_oq_pending_.clear();
++  el_oq_open_ = -1;
 +#endif
 +
    ui::d3d12::util::ReleaseAndNull(readback_buffer_);
@@ -4592,8 +4592,8 @@ index 0ec70a7d1..659e38b24 100644
    apply_gamma_table_pipeline_.Reset();
 +#if XE_WET_RUNTIME
 +  for (int i = 0; i < 4; ++i) {
-+    lp2_colour_pipelines_[i].Reset();
-+    lp2_colour_pipelines_tried_[i] = false;
++    el_colour_pipelines_[i].Reset();
++    el_colour_pipelines_tried_[i] = false;
 +  }
 +#endif
    apply_gamma_root_signature_.Reset();
@@ -4669,7 +4669,7 @@ index 0ec70a7d1..659e38b24 100644
                                        uint32_t frontbuffer_width,
                                        uint32_t frontbuffer_height) {
 +#if XE_WET_RUNTIME
-+  FrGpuScope lp2_gpu_scope(*this, kWetGpuSwap);
++  FrGpuScope el_gpu_scope(*this, kWetGpuSwap);
 +#endif
    SCOPE_profile_cpu_f("gpu");
  
@@ -4680,7 +4680,7 @@ index 0ec70a7d1..659e38b24 100644
  
 +  // WET: upload every buffer a draw uses again next frame (some games write
 +  // vertex data in ways the page watches miss: "vertex explosions").
-+  if (lp2_refresh_memory_every_frame.load(std::memory_order_relaxed)) {
++  if (el_refresh_memory_every_frame.load(std::memory_order_relaxed)) {
 +    shared_memory_->ForgetCpuPageState();
 +  }
 +
@@ -4701,8 +4701,8 @@ index 0ec70a7d1..659e38b24 100644
    presenter->RefreshGuestOutput(
        uint32_t(swap_texture_desc.Width), uint32_t(swap_texture_desc.Height),
 +#if XE_WET_RUNTIME
-+      lp2_display_aspect_x.load(std::memory_order_relaxed),
-+      lp2_display_aspect_y.load(std::memory_order_relaxed),
++      el_display_aspect_x.load(std::memory_order_relaxed),
++      el_display_aspect_y.load(std::memory_order_relaxed),
 +#else
        1280, 720,
 +#endif
@@ -4715,9 +4715,9 @@ index 0ec70a7d1..659e38b24 100644
                          swap_post_effect == SwapPostEffect::kFxaaExtreme;
 +#if XE_WET_RUNTIME
 +        // SMAA reads the same gamma-applied source texture as FXAA.
-+        bool lp2_use_smaa = swap_post_effect == SwapPostEffect::kSmaa &&
++        bool el_use_smaa = swap_post_effect == SwapPostEffect::kSmaa &&
 +                            FrSmaaInitialize();
-+        if (lp2_use_smaa) {
++        if (el_use_smaa) {
 +          use_fxaa = true;
 +        }
 +#endif
@@ -4730,21 +4730,21 @@ index 0ec70a7d1..659e38b24 100644
          apply_gamma_constants.size[1] = uint32_t(swap_texture_desc.Height);
 +#if XE_WET_RUNTIME
 +        apply_gamma_constants.brightness =
-+            float(lp2_brightness.load(std::memory_order_relaxed)) / 200.0f;
++            float(el_brightness.load(std::memory_order_relaxed)) / 200.0f;
 +        apply_gamma_constants.contrast =
-+            float(lp2_contrast.load(std::memory_order_relaxed)) / 100.0f;
++            float(el_contrast.load(std::memory_order_relaxed)) / 100.0f;
 +        apply_gamma_constants.gamma_inv =
 +            100.0f /
-+            float(std::max(10, lp2_gamma.load(std::memory_order_relaxed)));
++            float(std::max(10, el_gamma.load(std::memory_order_relaxed)));
 +        apply_gamma_constants.saturation =
-+            float(lp2_saturation.load(std::memory_order_relaxed)) / 100.0f;
++            float(el_saturation.load(std::memory_order_relaxed)) / 100.0f;
 +        apply_gamma_constants.filter = uint32_t(std::clamp(
-+            lp2_screen_filter.load(std::memory_order_relaxed), 0, 9));
-+        static uint32_t lp2_filter_frame = 0;
-+        apply_gamma_constants.frame = lp2_filter_frame++;
++            el_screen_filter.load(std::memory_order_relaxed), 0, 9));
++        static uint32_t el_filter_frame = 0;
++        apply_gamma_constants.frame = el_filter_frame++;
 +        apply_gamma_constants.filter_strength =
 +            float(std::clamp(
-+                lp2_screen_filter_strength.load(std::memory_order_relaxed), 0,
++                el_screen_filter_strength.load(std::memory_order_relaxed), 0,
 +                100)) /
 +            100.0f;
 +        apply_gamma_constants.pad = 0;
@@ -4773,7 +4773,7 @@ index 0ec70a7d1..659e38b24 100644
              // be transitioned back to kGuestOutputInternalState!
 +#if XE_WET_RUNTIME
 +            // (If SMAA can't run this frame, FXAA below draws it instead.)
-+            if (lp2_use_smaa &&
++            if (el_use_smaa &&
 +                FrSmaaApply(fxaa_source_texture_.Get(), guest_output_resource,
 +                             uint32_t(swap_texture_desc.Width),
 +                             uint32_t(swap_texture_desc.Height))) {
@@ -4801,10 +4801,10 @@ index 0ec70a7d1..659e38b24 100644
 +// shader's output doesn't depend on the pixel grid (no textures or pixel
 +// position), drawing it at 1x with the viewport and scissor doubled writes
 +// exactly the same values to the same samples, with no copies.
-+// LP2_NO_4X_FILL_REDIRECT=1 turns it off.
-+const bool lp2_redirect_4x_fill = !std::getenv("LP2_NO_4X_FILL_REDIRECT");
-+const bool D3D12CommandProcessor::lp2_work_logging_ =
-+    std::getenv("LP2_GPU_WORK_LOG") != nullptr;
++// EL_NO_4X_FILL_REDIRECT=1 turns it off.
++const bool el_redirect_4x_fill = !std::getenv("EL_NO_4X_FILL_REDIRECT");
++const bool D3D12CommandProcessor::el_work_logging_ =
++    std::getenv("EL_GPU_WORK_LOG") != nullptr;
 +
 +const char* D3D12CommandProcessor::FrRedirect4xFillBlocker(
 +    const D3D12Shader& vertex_shader, const D3D12Shader* pixel_shader,
@@ -4960,7 +4960,7 @@ index 0ec70a7d1..659e38b24 100644
 +  screen_br.br_x = std::clamp(int32_t(screen_br.br_x) * 2, -0x4000, 0x3FFF);
 +  screen_br.br_y = std::clamp(int32_t(screen_br.br_y) * 2, -0x4000, 0x3FFF);
 +  set(XE_GPU_REG_PA_SC_SCREEN_SCISSOR_BR, screen_br.value);
-+  lp2_4x_fills_redirected_.fetch_add(1, std::memory_order_relaxed);
++  el_4x_fills_redirected_.fetch_add(1, std::memory_order_relaxed);
 +}
 +#endif
 +
@@ -4972,7 +4972,7 @@ index 0ec70a7d1..659e38b24 100644
      if (!memexport_used_vertex) {
        // This draw has no effect.
 +#if XE_WET_RUNTIME
-+      if (lp2_draw_trace_frames > 0)
++      if (el_draw_trace_frames > 0)
 +        FrTraceSkip(*vertex_shader, "no rasterization", index_count);
 +#endif
        return true;
@@ -4983,33 +4983,33 @@ index 0ec70a7d1..659e38b24 100644
    if (!primitive_processing_result.host_draw_vertex_count) {
      // Nothing to draw.
 +#if XE_WET_RUNTIME
-+    if (lp2_draw_trace_frames > 0)
++    if (el_draw_trace_frames > 0)
 +      FrTraceSkip(*vertex_shader, "no host vertices", index_count);
 +#endif
      return true;
    }
 +#if XE_WET_RUNTIME
 +  {
-+    uint64_t lp2_key = pixel_shader ? pixel_shader->ucode_data_hash()
++    uint64_t el_key = pixel_shader ? pixel_shader->ucode_data_hash()
 +                                    : vertex_shader->ucode_data_hash();
-+    if (lp2_collect_shaders.load(std::memory_order_relaxed)) {
-+      std::lock_guard<std::mutex> lock(lp2_shaders_lock);
-+      ++lp2_shaders_seen[lp2_key];
++    if (el_collect_shaders.load(std::memory_order_relaxed)) {
++      std::lock_guard<std::mutex> lock(el_shaders_lock);
++      ++el_shaders_seen[el_key];
 +    }
-+    if (lp2_key == lp2_skip_shader.load(std::memory_order_relaxed)) {
++    if (el_key == el_skip_shader.load(std::memory_order_relaxed)) {
 +      return true;
 +    }
 +  }
-+  if (lp2_draw_trace_frames > 0)
++  if (el_draw_trace_frames > 0)
 +    FrTraceDraw(regs, *memory_, *vertex_shader, pixel_shader,
 +                 uint32_t(primitive_type), index_count,
 +                 index_buffer_info != nullptr);
-+  if (lp2_texture_dump_frames > 0)
++  if (el_texture_dump_frames > 0)
 +    FrDumpTextures(regs, *memory_, pixel_shader);
 +  FrCheckTextures(regs, *memory_, pixel_shader);
 +  // Screen-edge frame (vignette / cinematic borders) switched off.
-+  if (FrIsBorderDraw(pixel_shader, lp2_swap_count()) &&
-+      lp2_hide_borders.load(std::memory_order_relaxed)) {
++  if (FrIsBorderDraw(pixel_shader, el_swap_count()) &&
++      el_hide_borders.load(std::memory_order_relaxed)) {
 +    return true;
 +  }
 +  // Film grain: scale the grain constant for this draw only (restored after,
@@ -5022,20 +5022,20 @@ index 0ec70a7d1..659e38b24 100644
 +        processor->WriteRegister(reg, value);
 +      }
 +    }
-+  } lp2_grain_restore;
-+  if (pixel_shader && pixel_shader->ucode_data_hash() == lp2_grain_ps_hash) {
-+    float grain = lp2_film_grain.load(std::memory_order_relaxed);
++  } el_grain_restore;
++  if (pixel_shader && pixel_shader->ucode_data_hash() == el_grain_ps_hash) {
++    float grain = el_film_grain.load(std::memory_order_relaxed);
 +    if (grain != 1.0f) {
-+      uint32_t reg = XE_GPU_REG_SHADER_CONSTANT_000_X + lp2_grain_const;
++      uint32_t reg = XE_GPU_REG_SHADER_CONSTANT_000_X + el_grain_const;
 +      uint32_t value = regs.values[reg];
 +      float f;
 +      std::memcpy(&f, &value, sizeof(f));
 +      f *= grain;
 +      uint32_t scaled;
 +      std::memcpy(&scaled, &f, sizeof(scaled));
-+      lp2_grain_restore.processor = this;
-+      lp2_grain_restore.reg = reg;
-+      lp2_grain_restore.value = value;
++      el_grain_restore.processor = this;
++      el_grain_restore.reg = reg;
++      el_grain_restore.value = value;
 +      WriteRegister(reg, scaled);
 +    }
 +  }
@@ -5050,16 +5050,16 @@ index 0ec70a7d1..659e38b24 100644
 +        regs->values[index[i]] = value[i];
 +      }
 +    }
-+  } lp2_redirect_restore;
-+  if (lp2_redirect_4x_fill && is_rasterization_done &&
++  } el_redirect_restore;
++  if (el_redirect_4x_fill && is_rasterization_done &&
 +      regs.Get<reg::RB_SURFACE_INFO>().msaa_samples ==
 +          xenos::MsaaSamples::k4X) {
 +    const char* blocker =
 +        FrRedirect4xFillBlocker(*vertex_shader, pixel_shader, index_count);
 +    if (!blocker) {
-+      lp2_redirect_restore.regs = register_file_;
-+      FrRedirect4xFill(lp2_redirect_restore.index, lp2_redirect_restore.value,
-+                        lp2_redirect_restore.count);
++      el_redirect_restore.regs = register_file_;
++      FrRedirect4xFill(el_redirect_restore.index, el_redirect_restore.value,
++                        el_redirect_restore.count);
 +    } else if (FrWorkLogging()) {
 +      FrNoteWork(4,
 +                  fmt::format("{} (primitive {}, {} vertices, VTE {:03X}, "
@@ -5122,7 +5122,7 @@ index 0ec70a7d1..659e38b24 100644
        host_render_targets_used, pixel_shader && pixel_shader->writes_depth(),
        viewport_info);
 +#if XE_WET_RUNTIME
-+  if (float squeeze = FrHudSqueeze(pixel_shader, lp2_swap_count());
++  if (float squeeze = FrHudSqueeze(pixel_shader, el_swap_count());
 +      squeeze != 1.0f) {
 +    viewport_info.ndc_scale[0] *= squeeze;
 +    viewport_info.ndc_offset[0] *= squeeze;
@@ -5136,7 +5136,7 @@ index 0ec70a7d1..659e38b24 100644
    }
  
 +#if XE_WET_RUNTIME
-+  if (lp2_draw_trace_frames > 0)
++  if (el_draw_trace_frames > 0)
 +    FrTraceState(regs, primitive_processing_result.host_draw_vertex_count);
 +#endif
 +
@@ -5148,11 +5148,11 @@ index 0ec70a7d1..659e38b24 100644
  }
  
 +#if XE_WET_RUNTIME
-+// LP2_DUMP_RESOLVES=<folder>: with a draw trace, save what every resolve wrote
++// EL_DUMP_RESOLVES=<folder>: with a draw trace, save what every resolve wrote
 +// (at 1x, as it lies in guest memory) for comparing runs.
-+static bool lp2_resolve_dump_only = false;
++static bool el_resolve_dump_only = false;
 +static const char* FrResolveDumpDir() {
-+  static const char* dir = std::getenv("LP2_DUMP_RESOLVES");
++  static const char* dir = std::getenv("EL_DUMP_RESOLVES");
 +  return dir && *dir ? dir : nullptr;
 +}
 +#endif
@@ -5165,7 +5165,7 @@ index 0ec70a7d1..659e38b24 100644
    }
    uint32_t written_address, written_length;
 +#if XE_WET_RUNTIME
-+  // WET diagnostics (LP2_SKIP_DEPTH_ALIAS_RESOLVE=1): Fracture resolves its
++  // WET diagnostics (EL_SKIP_DEPTH_ALIAS_RESOLVE=1): Fracture resolves its
 +  // shadow map's depth (k_24_8_FLOAT), then at once resolves the colour render
 +  // target at the same EDRAM base - the depth bits reinterpreted as colour -
 +  // to the same address, and the fighters' shadow lookups read what the
@@ -5173,63 +5173,63 @@ index 0ec70a7d1..659e38b24 100644
 +  // the depth -> colour reinterpretation garbles the depth (the neck / chest
 +  // flicker).
 +  {
-+    static const bool lp2_skip_alias = [] {
-+      const char* v = std::getenv("LP2_SKIP_DEPTH_ALIAS_RESOLVE");
++    static const bool el_skip_alias = [] {
++      const char* v = std::getenv("EL_SKIP_DEPTH_ALIAS_RESOLVE");
 +      return v && std::atoi(v) != 0;
 +    }();
-+    static uint32_t lp2_last_depth_dest = 0;
-+    static uint64_t lp2_last_depth_frame = 0;
-+    const RegisterFile& lp2_regs = *register_file_;
-+    uint32_t lp2_dest = lp2_regs.values[XE_GPU_REG_RB_COPY_DEST_BASE];
-+    bool lp2_depth_copy =
-+        (lp2_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7) == 4;
++    static uint32_t el_last_depth_dest = 0;
++    static uint64_t el_last_depth_frame = 0;
++    const RegisterFile& el_regs = *register_file_;
++    uint32_t el_dest = el_regs.values[XE_GPU_REG_RB_COPY_DEST_BASE];
++    bool el_depth_copy =
++        (el_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7) == 4;
 +    // Only the resolve straight after the depth one (later resolves to the
 +    // same address in the frame are other passes reusing the memory).
-+    bool lp2_follows_depth = lp2_last_depth_dest != 0 &&
-+                             lp2_dest == lp2_last_depth_dest &&
-+                             lp2_last_depth_frame == frame_current_;
-+    lp2_last_depth_dest = lp2_depth_copy ? lp2_dest : 0;
-+    lp2_last_depth_frame = frame_current_;
-+    if (!lp2_depth_copy && lp2_skip_alias && lp2_follows_depth &&
-+        !(lp2_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 0x300)) {
-+      if (lp2_draw_trace_frames > 0) {
++    bool el_follows_depth = el_last_depth_dest != 0 &&
++                             el_dest == el_last_depth_dest &&
++                             el_last_depth_frame == frame_current_;
++    el_last_depth_dest = el_depth_copy ? el_dest : 0;
++    el_last_depth_frame = frame_current_;
++    if (!el_depth_copy && el_skip_alias && el_follows_depth &&
++        !(el_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 0x300)) {
++      if (el_draw_trace_frames > 0) {
 +        XELOGW("DRAWTRACE: resolve to base {:08X} skipped (colour over the "
-+               "depth just resolved there)", lp2_dest);
++               "depth just resolved there)", el_dest);
 +      }
 +      return true;
 +    }
 +  }
-+  reg::RB_COPY_DEST_INFO lp2_copy_dest_info = {};
-+  bool lp2_scaled = false;
++  reg::RB_COPY_DEST_INFO el_copy_dest_info = {};
++  bool el_scaled = false;
 +  if (!render_target_cache_->Resolve(*memory_, *shared_memory_, *texture_cache_,
 +                                     written_address, written_length,
-+                                     &lp2_copy_dest_info, &lp2_scaled)) {
++                                     &el_copy_dest_info, &el_scaled)) {
 +    return false;
 +  }
-+  if (lp2_draw_trace_frames > 0) {
++  if (el_draw_trace_frames > 0) {
 +    // F9 trace: every resolve (render target -> texture memory), in order with
 +    // the draws, to see which textures a frame writes before reading them.
-+    const RegisterFile& lp2_regs = *register_file_;
++    const RegisterFile& el_regs = *register_file_;
 +    XELOGW(
 +        "DRAWTRACE: resolve to {:08X} +{:X} | dest format {} | copy control "
 +        "{:08X} (source {} depth {}) | surface {:08X} depth info {:08X} "
 +        "colour info {:08X} | scaled {}",
 +        written_address, written_length,
-+        uint32_t(lp2_copy_dest_info.copy_dest_format),
-+        lp2_regs.values[XE_GPU_REG_RB_COPY_CONTROL],
-+        lp2_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7,
-+        (lp2_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7) == 4 ? 1 : 0,
-+        lp2_regs.values[XE_GPU_REG_RB_SURFACE_INFO],
-+        lp2_regs.values[XE_GPU_REG_RB_DEPTH_INFO],
-+        lp2_regs.values[XE_GPU_REG_RB_COLOR_INFO], lp2_scaled ? 1 : 0);
++        uint32_t(el_copy_dest_info.copy_dest_format),
++        el_regs.values[XE_GPU_REG_RB_COPY_CONTROL],
++        el_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7,
++        (el_regs.values[XE_GPU_REG_RB_COPY_CONTROL] & 7) == 4 ? 1 : 0,
++        el_regs.values[XE_GPU_REG_RB_SURFACE_INFO],
++        el_regs.values[XE_GPU_REG_RB_DEPTH_INFO],
++        el_regs.values[XE_GPU_REG_RB_COLOR_INFO], el_scaled ? 1 : 0);
 +  }
 +  // Every resolve's recurrence is tracked (even with readback off), so the
 +  // scene's own render targets - resolved every frame - are known as such
 +  // before a readback window opens.
-+  bool lp2_recurring = false;
++  bool el_recurring = false;
 +  if (written_length) {
 +    FrResolveStreak& streak =
-+        lp2_resolve_streaks_[(uint64_t(written_address) << 32) |
++        el_resolve_streaks_[(uint64_t(written_address) << 32) |
 +                             written_length];
 +    if (streak.last_frame + 1 == frame_current_) {
 +      ++streak.frames;
@@ -5237,27 +5237,27 @@ index 0ec70a7d1..659e38b24 100644
 +      streak.frames = 1;
 +    }
 +    streak.last_frame = frame_current_;
-+    lp2_recurring = streak.frames >= 3;
-+    if (lp2_resolve_streaks_.size() > 4096) {
-+      for (auto it = lp2_resolve_streaks_.begin();
-+           it != lp2_resolve_streaks_.end();) {
++    el_recurring = streak.frames >= 3;
++    if (el_resolve_streaks_.size() > 4096) {
++      for (auto it = el_resolve_streaks_.begin();
++           it != el_resolve_streaks_.end();) {
 +        it = it->second.last_frame + 600 < frame_current_
-+                 ? lp2_resolve_streaks_.erase(it)
++                 ? el_resolve_streaks_.erase(it)
 +                 : std::next(it);
 +      }
 +    }
 +  }
-+  if (written_length && lp2_draw_trace_frames > 0 && FrResolveDumpDir()) {
++  if (written_length && el_draw_trace_frames > 0 && FrResolveDumpDir()) {
 +    // Diagnostics: what this resolve wrote, saved beside the draw trace.
-+    lp2_resolve_dump_only = true;
-+    FrReadbackResolve(written_address, written_length, lp2_copy_dest_info,
-+                       lp2_scaled);
-+    lp2_resolve_dump_only = false;
++    el_resolve_dump_only = true;
++    FrReadbackResolve(written_address, written_length, el_copy_dest_info,
++                       el_scaled);
++    el_resolve_dump_only = false;
 +  }
-+  if (written_length && !lp2_recurring &&
-+      lp2_readback_resolve.load(std::memory_order_relaxed)) {
-+    FrReadbackResolve(written_address, written_length, lp2_copy_dest_info,
-+                       lp2_scaled);
++  if (written_length && !el_recurring &&
++      el_readback_resolve.load(std::memory_order_relaxed)) {
++    FrReadbackResolve(written_address, written_length, el_copy_dest_info,
++                       el_scaled);
 +    return true;
 +  }
 +#else
@@ -5276,15 +5276,15 @@ index 0ec70a7d1..659e38b24 100644
 +#if XE_WET_RUNTIME
 +    // The frame that last used this slot has completed on the GPU (awaited
 +    // above): take its timings, then record this frame's into it.
-+    if (lp2_ts_heap_) {
-+      lp2_ts_slot_ = uint32_t(frame_current_ % kQueueFrames);
-+      FrTsReadSlot(lp2_ts_slot_);
-+      lp2_ts_count_[lp2_ts_slot_] = 0;
-+      lp2_ts_submission_first_ = 0;
-+      lp2_ts_frame_ = true;
-+      lp2_gpu_cat_ = kWetGpuDraw;
++    if (el_ts_heap_) {
++      el_ts_slot_ = uint32_t(frame_current_ % kQueueFrames);
++      FrTsReadSlot(el_ts_slot_);
++      el_ts_count_[el_ts_slot_] = 0;
++      el_ts_submission_first_ = 0;
++      el_ts_frame_ = true;
++      el_gpu_cat_ = kWetGpuDraw;
 +      if (submission_open_) {
-+        FrTsMark(lp2_gpu_cat_);
++        FrTsMark(el_gpu_cat_);
 +      }
 +    }
 +#endif
@@ -5296,9 +5296,9 @@ index 0ec70a7d1..659e38b24 100644
      // fulfilled).
      deferred_command_list_.Reset();
 +#if XE_WET_RUNTIME
-+    if (lp2_ts_frame_) {
-+      lp2_ts_submission_first_ = lp2_ts_count_[lp2_ts_slot_];
-+      FrTsMark(lp2_gpu_cat_);
++    if (el_ts_frame_) {
++      el_ts_submission_first_ = el_ts_count_[el_ts_slot_];
++      FrTsMark(el_gpu_cat_);
 +    }
 +#endif
  
@@ -5310,19 +5310,19 @@ index 0ec70a7d1..659e38b24 100644
  
 +#if XE_WET_RUNTIME
 +    FrOcclusionCloseOpen();
-+    if (lp2_ts_frame_) {
++    if (el_ts_frame_) {
 +      // End of this submission's GPU work; until the next one starts the GPU
 +      // is idle or presenting.
 +      FrTsMark(kWetGpuGap);
-+      uint32_t ts_count = lp2_ts_count_[lp2_ts_slot_];
-+      if (ts_count > lp2_ts_submission_first_) {
-+        uint32_t ts_base = lp2_ts_slot_ * kWetTsPerFrame;
++      uint32_t ts_count = el_ts_count_[el_ts_slot_];
++      if (ts_count > el_ts_submission_first_) {
++        uint32_t ts_base = el_ts_slot_ * kWetTsPerFrame;
 +        deferred_command_list_.D3DResolveTimestamps(
-+            lp2_ts_heap_, ts_base + lp2_ts_submission_first_,
-+            ts_count - lp2_ts_submission_first_, lp2_ts_readback_,
-+            UINT64(ts_base + lp2_ts_submission_first_) * 8);
++            el_ts_heap_, ts_base + el_ts_submission_first_,
++            ts_count - el_ts_submission_first_, el_ts_readback_,
++            UINT64(ts_base + el_ts_submission_first_) * 8);
 +      }
-+      lp2_ts_submission_first_ = ts_count;
++      el_ts_submission_first_ = ts_count;
 +    }
 +#endif
 +
@@ -5334,23 +5334,23 @@ index 0ec70a7d1..659e38b24 100644
      }
      frame_open_ = false;
 +#if XE_WET_RUNTIME
-+    lp2_ts_frame_ = false;
-+    if (lp2_trace_frame_) {
++    el_ts_frame_ = false;
++    if (el_trace_frame_) {
 +      FrTraceFlushDraws();
 +      XELOGW("DS GPU work, one frame in order:");
-+      for (const std::string& line : lp2_trace_) {
++      for (const std::string& line : el_trace_) {
 +        XELOGW("    {}", line);
 +      }
-+      lp2_trace_.clear();
-+      lp2_trace_frame_ = false;
++      el_trace_.clear();
++      el_trace_frame_ = false;
 +    }
-+    if (++lp2_work_frames_ >= 600) {
++    if (++el_work_frames_ >= 600) {
 +      if (FrWorkLogging()) {
 +        FrLogWork();
 +      }
-+      lp2_work_frames_ = 0;
++      el_work_frames_ = 0;
 +    }
-+    lp2_trace_frame_ = FrWorkLogging() && lp2_work_frames_ == 300;
++    el_trace_frame_ = FrWorkLogging() && el_work_frames_ == 300;
 +#endif
      // Submission already closed now, so minus 1.
      closed_frame_submissions_[(frame_current_++) % kQueueFrames] =
@@ -5361,9 +5361,9 @@ index 0ec70a7d1..659e38b24 100644
  
 +#if XE_WET_RUNTIME
 +uint8_t D3D12CommandProcessor::FrGpuBegin(uint8_t cat) {
-+  uint8_t prev = lp2_gpu_cat_;
++  uint8_t prev = el_gpu_cat_;
 +  if (cat != prev) {
-+    lp2_gpu_cat_ = cat;
++    el_gpu_cat_ = cat;
 +    FrTsMark(cat);
 +  }
 +  return prev;
@@ -5371,21 +5371,21 @@ index 0ec70a7d1..659e38b24 100644
 +
 +void D3D12CommandProcessor::FrNoteWork(int kind, const std::string& what,
 +                                        uint64_t amount) {
-+  FrWork& work = lp2_work_[kind][what];
++  FrWork& work = el_work_[kind][what];
 +  ++work.count;
 +  work.amount += amount;
-+  if (lp2_trace_frame_ && lp2_trace_.size() < 400) {
-+    if (kind == 3 && what == lp2_trace_last_draw_) {
-+      ++lp2_trace_draw_run_;
++  if (el_trace_frame_ && el_trace_.size() < 400) {
++    if (kind == 3 && what == el_trace_last_draw_) {
++      ++el_trace_draw_run_;
 +    } else {
 +      FrTraceFlushDraws();
 +      if (kind == 3) {
-+        lp2_trace_last_draw_ = what;
-+        lp2_trace_draw_run_ = 1;
++        el_trace_last_draw_ = what;
++        el_trace_draw_run_ = 1;
 +      } else {
 +        static const char* const kTraceKinds[] = {
 +            "copy", "resolve", "texture load", "draw", "4x draw kept"};
-+        lp2_trace_.push_back(
++        el_trace_.push_back(
 +            fmt::format("{}: {} ({})", kTraceKinds[kind], what, amount));
 +      }
 +    }
@@ -5393,12 +5393,12 @@ index 0ec70a7d1..659e38b24 100644
 +}
 +
 +void D3D12CommandProcessor::FrTraceFlushDraws() {
-+  if (lp2_trace_draw_run_) {
-+    lp2_trace_.push_back(fmt::format("{} draws: {}", lp2_trace_draw_run_,
-+                                     lp2_trace_last_draw_));
++  if (el_trace_draw_run_) {
++    el_trace_.push_back(fmt::format("{} draws: {}", el_trace_draw_run_,
++                                     el_trace_last_draw_));
 +  }
-+  lp2_trace_draw_run_ = 0;
-+  lp2_trace_last_draw_.clear();
++  el_trace_draw_run_ = 0;
++  el_trace_last_draw_.clear();
 +}
 +
 +void D3D12CommandProcessor::FrLogWork() {
@@ -5406,10 +5406,10 @@ index 0ec70a7d1..659e38b24 100644
 +      "render target copies (EDRAM tiles; a 1280x720 32bpp target is 720)",
 +      "resolves (pixels)", "texture loads", "draws by render target setup",
 +      "4x draws not drawn at 1x"};
-+  double frames = double(lp2_work_frames_);
++  double frames = double(el_work_frames_);
 +  for (int kind = 0; kind < 5; ++kind) {
-+    std::vector<std::pair<std::string, FrWork>> sorted(lp2_work_[kind].begin(),
-+                                                        lp2_work_[kind].end());
++    std::vector<std::pair<std::string, FrWork>> sorted(el_work_[kind].begin(),
++                                                        el_work_[kind].end());
 +    uint64_t count = 0, amount = 0;
 +    for (const auto& e : sorted) {
 +      count += e.second.count;
@@ -5426,40 +5426,40 @@ index 0ec70a7d1..659e38b24 100644
 +      XELOGW("    {:.2f} x {}, amount {:.0f}", sorted[i].second.count / frames,
 +             sorted[i].first, sorted[i].second.amount / frames);
 +    }
-+    lp2_work_[kind].clear();
++    el_work_[kind].clear();
 +  }
 +  static uint64_t redirected_before = 0;
-+  uint64_t redirected = lp2_4x_fills_redirected_.load(std::memory_order_relaxed);
++  uint64_t redirected = el_4x_fills_redirected_.load(std::memory_order_relaxed);
 +  XELOGW("DS GPU work per frame: {:.1f} 4x MSAA fills drawn at 1x instead",
 +         (redirected - redirected_before) / frames);
 +  redirected_before = redirected;
 +  static uint64_t skipped_before = 0, skipped_tiles_before = 0;
-+  uint64_t skipped = lp2_rt_copies_skipped.load(std::memory_order_relaxed);
-+  uint64_t skipped_tiles = lp2_rt_tiles_skipped.load(std::memory_order_relaxed);
++  uint64_t skipped = el_rt_copies_skipped.load(std::memory_order_relaxed);
++  uint64_t skipped_tiles = el_rt_tiles_skipped.load(std::memory_order_relaxed);
 +  XELOGW("DS GPU work per frame: {:.1f} render target copies skipped "
 +         "(contents unchanged), {:.0f} tiles",
 +         (skipped - skipped_before) / frames,
 +         (skipped_tiles - skipped_tiles_before) / frames);
 +  skipped_before = skipped;
 +  skipped_tiles_before = skipped_tiles;
-+  lp2_work_frames_ = 0;
++  el_work_frames_ = 0;
 +}
 +
 +void D3D12CommandProcessor::FrTsMark(uint8_t label) {
-+  if (!lp2_ts_frame_ || !submission_open_) {
++  if (!el_ts_frame_ || !submission_open_) {
 +    return;
 +  }
-+  uint32_t& count = lp2_ts_count_[lp2_ts_slot_];
++  uint32_t& count = el_ts_count_[el_ts_slot_];
 +  if (count >= kWetTsPerFrame) {
 +    return;
 +  }
 +  deferred_command_list_.D3DEndTimestamp(
-+      lp2_ts_heap_, lp2_ts_slot_ * kWetTsPerFrame + count);
-+  lp2_ts_label_[lp2_ts_slot_][count++] = label;
++      el_ts_heap_, el_ts_slot_ * kWetTsPerFrame + count);
++  el_ts_label_[el_ts_slot_][count++] = label;
 +}
 +
 +void D3D12CommandProcessor::FrTsReadSlot(uint32_t slot) {
-+  uint32_t count = lp2_ts_count_[slot];
++  uint32_t count = el_ts_count_[slot];
 +  if (count < 2) {
 +    return;
 +  }
@@ -5467,7 +5467,7 @@ index 0ec70a7d1..659e38b24 100644
 +  range.Begin = SIZE_T(slot) * kWetTsPerFrame * 8;
 +  range.End = range.Begin + SIZE_T(count) * 8;
 +  void* mapping;
-+  if (FAILED(lp2_ts_readback_->Map(0, &range, &mapping))) {
++  if (FAILED(el_ts_readback_->Map(0, &range, &mapping))) {
 +    return;
 +  }
 +  const uint64_t* ts = reinterpret_cast<const uint64_t*>(
@@ -5481,20 +5481,20 @@ index 0ec70a7d1..659e38b24 100644
 +      break;
 +    }
 +    uint64_t d = ts[i + 1] - ts[i];
-+    ticks[lp2_ts_label_[slot][i]] += d;
++    ticks[el_ts_label_[slot][i]] += d;
 +    total += d;
 +  }
 +  D3D12_RANGE written = {};
-+  lp2_ts_readback_->Unmap(0, &written);
++  el_ts_readback_->Unmap(0, &written);
 +  // Skip a frame that took over a second (a loading stall, or bad data).
-+  if (!valid || total * lp2_ts_us_per_tick_ > 1000000.0) {
++  if (!valid || total * el_ts_us_per_tick_ > 1000000.0) {
 +    return;
 +  }
 +  for (uint32_t i = 0; i < kWetGpuCatCount; ++i) {
-+    lp2_gpu_time_us[i].fetch_add(uint64_t(ticks[i] * lp2_ts_us_per_tick_),
++    el_gpu_time_us[i].fetch_add(uint64_t(ticks[i] * el_ts_us_per_tick_),
 +                                 std::memory_order_relaxed);
 +  }
-+  lp2_gpu_frames.fetch_add(1, std::memory_order_relaxed);
++  el_gpu_frames.fetch_add(1, std::memory_order_relaxed);
 +}
 +#endif
 +
@@ -5539,13 +5539,13 @@ index 0ec70a7d1..659e38b24 100644
 +void D3D12CommandProcessor::FrReadbackResolve(
 +    uint32_t written_address, uint32_t written_length,
 +    reg::RB_COPY_DEST_INFO copy_dest_info, bool is_scaled) {
-+  const bool dump_only = lp2_resolve_dump_only;
++  const bool dump_only = el_resolve_dump_only;
 +  // Never the front buffers: the CPU doesn't read them, and the copy left a
 +  // loading screen in guest memory that flashed up whenever a frame was
 +  // shown from memory.
 +  for (uint32_t fb = 0; fb < 2; ++fb) {
-+    uint32_t fb_first = lp2_front_buffer_first[fb].load(std::memory_order_relaxed);
-+    uint32_t fb_last = lp2_front_buffer_last[fb].load(std::memory_order_relaxed);
++    uint32_t fb_first = el_front_buffer_first[fb].load(std::memory_order_relaxed);
++    uint32_t fb_last = el_front_buffer_last[fb].load(std::memory_order_relaxed);
 +    if (!dump_only && fb_last && written_address <= fb_last &&
 +        written_address + written_length - 1 >= fb_first) {
 +      return;
@@ -5588,15 +5588,15 @@ index 0ec70a7d1..659e38b24 100644
 +    }
 +    source_address = texture_cache_->GetCurrentScaledResolveRangeGPUAddress() +
 +                     (scaled_start - range_start);
-+    if (!lp2_downscale_tried_) {
-+      lp2_downscale_tried_ = true;
++    if (!el_downscale_tried_) {
++      el_downscale_tried_ = true;
 +      // Root signature: the constants, the source (raw SRV) and the
 +      // destination (raw UAV) as root descriptors.
 +      D3D12_ROOT_PARAMETER parameters[3] = {};
 +      parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
 +      parameters[0].Constants.ShaderRegister = 0;
 +      parameters[0].Constants.Num32BitValues =
-+          sizeof(lp2_readback::Constants) / sizeof(uint32_t);
++          sizeof(el_readback::Constants) / sizeof(uint32_t);
 +      parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 +      parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
 +      parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -5605,22 +5605,22 @@ index 0ec70a7d1..659e38b24 100644
 +      D3D12_ROOT_SIGNATURE_DESC desc = {};
 +      desc.NumParameters = 3;
 +      desc.pParameters = parameters;
-+      *(lp2_downscale_root_signature_.ReleaseAndGetAddressOf()) =
++      *(el_downscale_root_signature_.ReleaseAndGetAddressOf()) =
 +          ui::d3d12::util::CreateRootSignature(GetD3D12Provider(), desc);
-+      std::vector<uint8_t> code = lp2_readback::Compile();
-+      if (lp2_downscale_root_signature_ && !code.empty()) {
-+        *(lp2_downscale_pipeline_.ReleaseAndGetAddressOf()) =
++      std::vector<uint8_t> code = el_readback::Compile();
++      if (el_downscale_root_signature_ && !code.empty()) {
++        *(el_downscale_pipeline_.ReleaseAndGetAddressOf()) =
 +            ui::d3d12::util::CreateComputePipeline(
 +                device, code.data(), code.size(),
-+                lp2_downscale_root_signature_.Get());
++                el_downscale_root_signature_.Get());
 +      }
 +      XELOGW("Resolve readback: downscale shader {}",
-+             lp2_downscale_pipeline_ ? "ready" : "unavailable");
++             el_downscale_pipeline_ ? "ready" : "unavailable");
 +    }
-+    if (!lp2_downscale_pipeline_) {
++    if (!el_downscale_pipeline_) {
 +      return;
 +    }
-+    if (readback_length > lp2_downscale_buffer_size_) {
++    if (readback_length > el_downscale_buffer_size_) {
 +      uint32_t size = xe::align(readback_length, UINT32_C(1) << 20);
 +      D3D12_RESOURCE_DESC buffer_desc;
 +      ui::d3d12::util::FillBufferResourceDesc(
@@ -5633,12 +5633,12 @@ index 0ec70a7d1..659e38b24 100644
 +              IID_PPV_ARGS(&buffer)))) {
 +        return;
 +      }
-+      if (lp2_downscale_buffer_) {
++      if (el_downscale_buffer_) {
 +        resources_for_deletion_.emplace_back(GetCurrentSubmission(),
-+                                             lp2_downscale_buffer_.Detach());
++                                             el_downscale_buffer_.Detach());
 +      }
-+      lp2_downscale_buffer_.Attach(buffer);
-+      lp2_downscale_buffer_size_ = size;
++      el_downscale_buffer_.Attach(buffer);
++      el_downscale_buffer_size_ = size;
 +    }
 +  }
 +  ID3D12Resource* readback_buffer = RequestReadbackBuffer(readback_length);
@@ -5649,10 +5649,10 @@ index 0ec70a7d1..659e38b24 100644
 +    texture_cache_->TransitionCurrentScaledResolveRange(
 +        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 +    SubmitBarriers();
-+    SetExternalPipeline(lp2_downscale_pipeline_.Get());
++    SetExternalPipeline(el_downscale_pipeline_.Get());
 +    deferred_command_list_.D3DSetComputeRootSignature(
-+        lp2_downscale_root_signature_.Get());
-+    lp2_readback::Constants constants = {};
++        el_downscale_root_signature_.Get());
++    el_readback::Constants constants = {};
 +    constants.scale_x = texture_cache_->draw_resolution_scale_x();
 +    constants.scale_y = texture_cache_->draw_resolution_scale_y();
 +    constants.pixel_size_log2 = pixel_size_log2;
@@ -5662,15 +5662,15 @@ index 0ec70a7d1..659e38b24 100644
 +    deferred_command_list_.D3DSetComputeRootShaderResourceView(1,
 +                                                               source_address);
 +    deferred_command_list_.D3DSetComputeRootUnorderedAccessView(
-+        2, lp2_downscale_buffer_->GetGPUVirtualAddress());
++        2, el_downscale_buffer_->GetGPUVirtualAddress());
 +    deferred_command_list_.D3DDispatch(tile_count, 1, 1);
-+    PushTransitionBarrier(lp2_downscale_buffer_.Get(),
++    PushTransitionBarrier(el_downscale_buffer_.Get(),
 +                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
 +                          D3D12_RESOURCE_STATE_COPY_SOURCE);
 +    SubmitBarriers();
 +    deferred_command_list_.D3DCopyBufferRegion(
-+        readback_buffer, 0, lp2_downscale_buffer_.Get(), 0, readback_length);
-+    PushTransitionBarrier(lp2_downscale_buffer_.Get(),
++        readback_buffer, 0, el_downscale_buffer_.Get(), 0, readback_length);
++    PushTransitionBarrier(el_downscale_buffer_.Get(),
 +                          D3D12_RESOURCE_STATE_COPY_SOURCE,
 +                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 +    texture_cache_->TransitionCurrentScaledResolveRange(
@@ -5707,13 +5707,13 @@ index 0ec70a7d1..659e38b24 100644
 +                readback_length);
 +    D3D12_RANGE write_range = {};
 +    readback_buffer->Unmap(0, &write_range);
-+    lp2_readback_count_++;
-+    lp2_readback_bytes_ += readback_length;
-+    if (lp2_readback_count_ <= 20 ||
-+        (lp2_readback_count_ & (lp2_readback_count_ - 1)) == 0) {
++    el_readback_count_++;
++    el_readback_bytes_ += readback_length;
++    if (el_readback_count_ <= 20 ||
++        (el_readback_count_ & (el_readback_count_ - 1)) == 0) {
 +      XELOGW("Resolve readback #{}: {:08X}+{:X}{} ({} MB so far)",
-+             lp2_readback_count_, written_address, readback_length,
-+             is_scaled ? " (downscaled)" : "", lp2_readback_bytes_ >> 20);
++             el_readback_count_, written_address, readback_length,
++             is_scaled ? " (downscaled)" : "", el_readback_bytes_ >> 20);
 +    }
 +  }
 +}
@@ -5728,10 +5728,10 @@ index 0ec70a7d1..659e38b24 100644
  
 +#if XE_WET_RUNTIME
 +bool D3D12CommandProcessor::FrSmaaInitialize() {
-+  if (lp2_smaa_tried_) {
-+    return lp2_smaa_ready_;
++  if (el_smaa_tried_) {
++    return el_smaa_ready_;
 +  }
-+  lp2_smaa_tried_ = true;
++  el_smaa_tried_ = true;
 +  const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
 +  ID3D12Device* device = provider.GetDevice();
 +
@@ -5777,9 +5777,9 @@ index 0ec70a7d1..659e38b24 100644
 +  root_signature_desc.NumStaticSamplers = UINT(xe::countof(samplers));
 +  root_signature_desc.pStaticSamplers = samplers;
 +  root_signature_desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-+  *(lp2_smaa_root_signature_.ReleaseAndGetAddressOf()) =
++  *(el_smaa_root_signature_.ReleaseAndGetAddressOf()) =
 +      ui::d3d12::util::CreateRootSignature(provider, root_signature_desc);
-+  if (!lp2_smaa_root_signature_) {
++  if (!el_smaa_root_signature_) {
 +    XELOGW("SMAA: failed to create the root signature");
 +    return false;
 +  }
@@ -5787,15 +5787,15 @@ index 0ec70a7d1..659e38b24 100644
 +  static const char* const kEntries[3] = {"edges_main", "weights_main",
 +                                          "blend_main"};
 +  for (uint32_t i = 0; i < 3; ++i) {
-+    std::vector<uint8_t> code = lp2_smaa::Compile(kEntries[i]);
++    std::vector<uint8_t> code = el_smaa::Compile(kEntries[i]);
 +    if (code.empty()) {
 +      return false;
 +    }
-+    *(lp2_smaa_pipelines_[i].ReleaseAndGetAddressOf()) =
++    *(el_smaa_pipelines_[i].ReleaseAndGetAddressOf()) =
 +        ui::d3d12::util::CreateComputePipeline(device, code.data(),
 +                                               code.size(),
-+                                               lp2_smaa_root_signature_.Get());
-+    if (!lp2_smaa_pipelines_[i]) {
++                                               el_smaa_root_signature_.Get());
++    if (!el_smaa_pipelines_[i]) {
 +      XELOGW("SMAA: failed to create the {} pipeline", kEntries[i]);
 +      return false;
 +    }
@@ -5808,14 +5808,14 @@ index 0ec70a7d1..659e38b24 100644
 +  desc.MipLevels = 1;
 +  desc.SampleDesc.Count = 1;
 +  desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-+  ID3D12Resource** luts[2] = {lp2_smaa_area_.ReleaseAndGetAddressOf(),
-+                              lp2_smaa_search_.ReleaseAndGetAddressOf()};
-+  const unsigned char* lut_data[2] = {lp2_smaa::areaTexBytes,
-+                                      lp2_smaa::searchTexBytes};
-+  uint32_t lut_width[2] = {lp2_smaa::kAreaTexWidth,
-+                           lp2_smaa::kSearchTexWidth};
-+  uint32_t lut_height[2] = {lp2_smaa::kAreaTexHeight,
-+                            lp2_smaa::kSearchTexHeight};
++  ID3D12Resource** luts[2] = {el_smaa_area_.ReleaseAndGetAddressOf(),
++                              el_smaa_search_.ReleaseAndGetAddressOf()};
++  const unsigned char* lut_data[2] = {el_smaa::areaTexBytes,
++                                      el_smaa::searchTexBytes};
++  uint32_t lut_width[2] = {el_smaa::kAreaTexWidth,
++                           el_smaa::kSearchTexWidth};
++  uint32_t lut_height[2] = {el_smaa::kAreaTexHeight,
++                            el_smaa::kSearchTexHeight};
 +  uint32_t lut_bpp[2] = {2, 1};
 +  DXGI_FORMAT lut_format[2] = {DXGI_FORMAT_R8G8_UNORM, DXGI_FORMAT_R8_UNORM};
 +  UINT64 upload_size = 0;
@@ -5834,9 +5834,9 @@ index 0ec70a7d1..659e38b24 100644
 +    }
 +    UINT64 size;
 +    device->GetCopyableFootprints(&desc, 0, 1, upload_size,
-+                                  &lp2_smaa_upload_footprints_[i], nullptr,
++                                  &el_smaa_upload_footprints_[i], nullptr,
 +                                  nullptr, &size);
-+    upload_size = xe::align(lp2_smaa_upload_footprints_[i].Offset + size,
++    upload_size = xe::align(el_smaa_upload_footprints_[i].Offset + size,
 +                            UINT64(D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT));
 +  }
 +  D3D12_RESOURCE_DESC buffer_desc;
@@ -5846,35 +5846,35 @@ index 0ec70a7d1..659e38b24 100644
 +          &ui::d3d12::util::kHeapPropertiesUpload,
 +          provider.GetHeapFlagCreateNotZeroed(), &buffer_desc,
 +          D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-+          IID_PPV_ARGS(&lp2_smaa_upload_)))) {
++          IID_PPV_ARGS(&el_smaa_upload_)))) {
 +    XELOGW("SMAA: failed to create the upload buffer");
 +    return false;
 +  }
 +  uint8_t* mapping;
 +  D3D12_RANGE read_range = {};
-+  if (FAILED(lp2_smaa_upload_->Map(0, &read_range,
++  if (FAILED(el_smaa_upload_->Map(0, &read_range,
 +                                   reinterpret_cast<void**>(&mapping)))) {
 +    return false;
 +  }
 +  for (uint32_t i = 0; i < 2; ++i) {
 +    const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint =
-+        lp2_smaa_upload_footprints_[i];
++        el_smaa_upload_footprints_[i];
 +    for (uint32_t y = 0; y < lut_height[i]; ++y) {
 +      std::memcpy(mapping + footprint.Offset + footprint.Footprint.RowPitch * y,
 +                  lut_data[i] + lut_width[i] * lut_bpp[i] * y,
 +                  lut_width[i] * lut_bpp[i]);
 +    }
 +  }
-+  lp2_smaa_upload_->Unmap(0, nullptr);
-+  lp2_smaa_luts_uploaded_ = false;
-+  lp2_smaa_ready_ = true;
++  el_smaa_upload_->Unmap(0, nullptr);
++  el_smaa_luts_uploaded_ = false;
++  el_smaa_ready_ = true;
 +  XELOGW("SMAA: ready");
 +  return true;
 +}
 +
 +void D3D12CommandProcessor::FrBlackFrameSample(ID3D12Resource* front,
 +                                                D3D12_RESOURCE_STATES state) {
-+  static const bool enabled = !std::getenv("LP2_NO_BLACK_DETECT");
++  static const bool enabled = !std::getenv("EL_NO_BLACK_DETECT");
 +  if (!enabled) {
 +    return;
 +  }
@@ -5904,8 +5904,8 @@ index 0ec70a7d1..659e38b24 100644
 +    }
 +    return;
 +  }
-+  if (!lp2_black_tried_) {
-+    lp2_black_tried_ = true;
++  if (!el_black_tried_) {
++    el_black_tried_ = true;
 +    D3D12_RESOURCE_DESC buffer_desc;
 +    ui::d3d12::util::FillBufferResourceDesc(
 +        buffer_desc, UINT64(kWetBlackSlots) * kWetBlackPoints * 512,
@@ -5913,16 +5913,16 @@ index 0ec70a7d1..659e38b24 100644
 +    if (FAILED(GetD3D12Provider().GetDevice()->CreateCommittedResource(
 +            &ui::d3d12::util::kHeapPropertiesReadback, D3D12_HEAP_FLAG_NONE,
 +            &buffer_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-+            IID_PPV_ARGS(&lp2_black_readback_)))) {
++            IID_PPV_ARGS(&el_black_readback_)))) {
 +      XELOGW("DS: black frame detector unavailable");
-+      lp2_black_readback_.Reset();
++      el_black_readback_.Reset();
 +    }
 +  }
-+  if (!lp2_black_readback_) {
++  if (!el_black_readback_) {
 +    return;
 +  }
-+  uint32_t slot_index = uint32_t(lp2_black_swap_ % kWetBlackSlots);
-+  FrBlackSlot& slot = lp2_black_slots_[slot_index];
++  uint32_t slot_index = uint32_t(el_black_swap_ % kWetBlackSlots);
++  FrBlackSlot& slot = el_black_slots_[slot_index];
 +  if (slot.pending) {
 +    return;  // The GPU is that far behind - skip this frame.
 +  }
@@ -5933,7 +5933,7 @@ index 0ec70a7d1..659e38b24 100644
 +  src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
 +  src.SubresourceIndex = 0;
 +  D3D12_TEXTURE_COPY_LOCATION dst = {};
-+  dst.pResource = lp2_black_readback_.Get();
++  dst.pResource = el_black_readback_.Get();
 +  dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
 +  dst.PlacedFootprint.Footprint.Format = desc.Format;
 +  dst.PlacedFootprint.Footprint.Width = 1;
@@ -5950,27 +5950,27 @@ index 0ec70a7d1..659e38b24 100644
 +  }
 +  PushTransitionBarrier(front, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
 +  slot.submission = GetCurrentSubmission();
-+  slot.swap = lp2_black_swap_;
++  slot.swap = el_black_swap_;
 +  slot.time = std::chrono::duration<double>(
 +                  std::chrono::steady_clock::now().time_since_epoch())
 +                  .count();
-+  slot.info = texture_cache_->lp2_swap_info;
++  slot.info = texture_cache_->el_swap_info;
 +  slot.scene_fallbacks = texture_cache_->FrScaledFallbacks();
 +  slot.key_drops = texture_cache_->FrScaledKeyDrops();
 +  slot.format = kind;
 +  slot.pending = true;
-+  ++lp2_black_swap_;
++  ++el_black_swap_;
 +}
 +
 +void D3D12CommandProcessor::FrBlackFrameCheck() {
-+  if (!lp2_black_readback_) {
++  if (!el_black_readback_) {
 +    return;
 +  }
 +  uint64_t completed = GetCompletedSubmission();
 +  static uint32_t prev_fallbacks = 0, prev_drops = 0;
-+  while (lp2_black_checked_ < lp2_black_swap_) {
-+    uint32_t slot_index = uint32_t(lp2_black_checked_ % kWetBlackSlots);
-+    FrBlackSlot& slot = lp2_black_slots_[slot_index];
++  while (el_black_checked_ < el_black_swap_) {
++    uint32_t slot_index = uint32_t(el_black_checked_ % kWetBlackSlots);
++    FrBlackSlot& slot = el_black_slots_[slot_index];
 +    if (!slot.pending || slot.submission > completed) {
 +      break;
 +    }
@@ -5980,7 +5980,7 @@ index 0ec70a7d1..659e38b24 100644
 +    void* mapping = nullptr;
 +    bool dark = false;
 +    uint32_t brightest = 0;
-+    if (SUCCEEDED(lp2_black_readback_->Map(0, &read_range, &mapping))) {
++    if (SUCCEEDED(el_black_readback_->Map(0, &read_range, &mapping))) {
 +      dark = true;
 +      for (uint32_t i = 0; i < kWetBlackPoints; ++i) {
 +        uint32_t texel;
@@ -6007,30 +6007,30 @@ index 0ec70a7d1..659e38b24 100644
 +        }
 +      }
 +      D3D12_RANGE no_write = {0, 0};
-+      lp2_black_readback_->Unmap(0, &no_write);
++      el_black_readback_->Unmap(0, &no_write);
 +    }
 +    slot.pending = false;
-+    ++lp2_black_checked_;
-+    double gap = lp2_black_prev_time_ ? (slot.time - lp2_black_prev_time_) : 0.0;
++    ++el_black_checked_;
++    double gap = el_black_prev_time_ ? (slot.time - el_black_prev_time_) : 0.0;
 +    uint32_t fallbacks = slot.scene_fallbacks - prev_fallbacks;
 +    uint32_t drops = slot.key_drops - prev_drops;
 +    prev_fallbacks = slot.scene_fallbacks;
 +    prev_drops = slot.key_drops;
-+    lp2_black_prev_time_ = slot.time;
++    el_black_prev_time_ = slot.time;
 +    if (dark) {
-+      if (!lp2_black_run_) {
-+        lp2_black_first_dark_ = slot;
-+        lp2_black_first_dark_.scene_fallbacks = fallbacks;
-+        lp2_black_first_dark_.key_drops = drops;
-+        lp2_black_gap_ = gap;
++      if (!el_black_run_) {
++        el_black_first_dark_ = slot;
++        el_black_first_dark_.scene_fallbacks = fallbacks;
++        el_black_first_dark_.key_drops = drops;
++        el_black_gap_ = gap;
 +      }
-+      ++lp2_black_run_;
++      ++el_black_run_;
 +      continue;
 +    }
-+    if (lp2_black_run_ && lp2_black_run_ <= 4 && lp2_black_bright_before_) {
-+      uint32_t n = ++lp2_black_flashes_;
++    if (el_black_run_ && el_black_run_ <= 4 && el_black_bright_before_) {
++      uint32_t n = ++el_black_flashes_;
 +      if (n <= 200 || (n & (n - 1)) == 0) {
-+        const FrBlackSlot& d = lp2_black_first_dark_;
++        const FrBlackSlot& d = el_black_first_dark_;
 +        double ago =
 +            std::chrono::duration<double>(
 +                std::chrono::steady_clock::now().time_since_epoch())
@@ -6044,35 +6044,35 @@ index 0ec70a7d1..659e38b24 100644
 +            "copy forced %u, scaled texture %u); %.1f ms after the frame "
 +            "before; this frame: %u scaled texture fallbacks, %u CPU writes "
 +            "to scaled textures",
-+            n, lp2_black_run_, ago * 1000.0, d.info & ~0xFFFu, d.info & 1,
-+            (d.info >> 1) & 1, (d.info >> 2) & 1, lp2_black_gap_ * 1000.0,
++            n, el_black_run_, ago * 1000.0, d.info & ~0xFFFu, d.info & 1,
++            (d.info >> 1) & 1, (d.info >> 2) & 1, el_black_gap_ * 1000.0,
 +            d.scene_fallbacks, d.key_drops);
-+        if (lp2_log_hook) {
-+          lp2_log_hook(text);
++        if (el_log_hook) {
++          el_log_hook(text);
 +        } else {
 +          XELOGW("{}", text);
 +        }
 +      }
 +    }
-+    lp2_black_run_ = 0;
-+    lp2_black_bright_before_ = brightest > 24;
++    el_black_run_ = 0;
++    el_black_bright_before_ = brightest > 24;
 +  }
 +}
 +
 +void D3D12CommandProcessor::FrSmaaShutdown() {
-+  for (auto& pipeline : lp2_smaa_pipelines_) {
++  for (auto& pipeline : el_smaa_pipelines_) {
 +    pipeline.Reset();
 +  }
-+  lp2_smaa_root_signature_.Reset();
-+  lp2_smaa_edges_.Reset();
-+  lp2_smaa_weights_.Reset();
-+  lp2_smaa_area_.Reset();
-+  lp2_smaa_search_.Reset();
-+  lp2_smaa_upload_.Reset();
-+  lp2_smaa_textures_submission_ = 0;
-+  lp2_smaa_tried_ = false;
-+  lp2_smaa_ready_ = false;
-+  lp2_smaa_luts_uploaded_ = false;
++  el_smaa_root_signature_.Reset();
++  el_smaa_edges_.Reset();
++  el_smaa_weights_.Reset();
++  el_smaa_area_.Reset();
++  el_smaa_search_.Reset();
++  el_smaa_upload_.Reset();
++  el_smaa_textures_submission_ = 0;
++  el_smaa_tried_ = false;
++  el_smaa_ready_ = false;
++  el_smaa_luts_uploaded_ = false;
 +}
 +
 +bool D3D12CommandProcessor::FrSmaaApply(ID3D12Resource* source,
@@ -6082,19 +6082,19 @@ index 0ec70a7d1..659e38b24 100644
 +  ID3D12Device* device = provider.GetDevice();
 +
 +  // Frame-sized intermediate textures (recreated when the size changes).
-+  if (lp2_smaa_edges_ && (lp2_smaa_edges_->GetDesc().Width != width ||
-+                          lp2_smaa_edges_->GetDesc().Height != height)) {
-+    for (ID3D12Resource* old : {lp2_smaa_edges_.Get(), lp2_smaa_weights_.Get()}) {
-+      if (GetCompletedSubmission() < lp2_smaa_textures_submission_) {
++  if (el_smaa_edges_ && (el_smaa_edges_->GetDesc().Width != width ||
++                          el_smaa_edges_->GetDesc().Height != height)) {
++    for (ID3D12Resource* old : {el_smaa_edges_.Get(), el_smaa_weights_.Get()}) {
++      if (GetCompletedSubmission() < el_smaa_textures_submission_) {
 +        old->AddRef();
-+        resources_for_deletion_.emplace_back(lp2_smaa_textures_submission_,
++        resources_for_deletion_.emplace_back(el_smaa_textures_submission_,
 +                                             old);
 +      }
 +    }
-+    lp2_smaa_edges_.Reset();
-+    lp2_smaa_weights_.Reset();
++    el_smaa_edges_.Reset();
++    el_smaa_weights_.Reset();
 +  }
-+  if (!lp2_smaa_edges_) {
++  if (!el_smaa_edges_) {
 +    D3D12_RESOURCE_DESC desc = {};
 +    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 +    desc.Width = width;
@@ -6109,38 +6109,38 @@ index 0ec70a7d1..659e38b24 100644
 +        &ui::d3d12::util::kHeapPropertiesDefault,
 +        provider.GetHeapFlagCreateNotZeroed(), &desc,
 +        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr,
-+        IID_PPV_ARGS(&lp2_smaa_edges_)));
++        IID_PPV_ARGS(&el_smaa_edges_)));
 +    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 +    ok = ok && SUCCEEDED(device->CreateCommittedResource(
 +                   &ui::d3d12::util::kHeapPropertiesDefault,
 +                   provider.GetHeapFlagCreateNotZeroed(), &desc,
 +                   D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr,
-+                   IID_PPV_ARGS(&lp2_smaa_weights_)));
++                   IID_PPV_ARGS(&el_smaa_weights_)));
 +    if (!ok) {
 +      XELOGW("SMAA: failed to create the {}x{} textures", width, height);
-+      lp2_smaa_edges_.Reset();
-+      lp2_smaa_weights_.Reset();
++      el_smaa_edges_.Reset();
++      el_smaa_weights_.Reset();
 +      return false;
 +    }
 +  }
-+  lp2_smaa_textures_submission_ = GetCurrentSubmission();
++  el_smaa_textures_submission_ = GetCurrentSubmission();
 +
-+  if (!lp2_smaa_luts_uploaded_) {
-+    ID3D12Resource* luts[2] = {lp2_smaa_area_.Get(), lp2_smaa_search_.Get()};
++  if (!el_smaa_luts_uploaded_) {
++    ID3D12Resource* luts[2] = {el_smaa_area_.Get(), el_smaa_search_.Get()};
 +    for (uint32_t i = 0; i < 2; ++i) {
 +      D3D12_TEXTURE_COPY_LOCATION dst, src;
 +      dst.pResource = luts[i];
 +      dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
 +      dst.SubresourceIndex = 0;
-+      src.pResource = lp2_smaa_upload_.Get();
++      src.pResource = el_smaa_upload_.Get();
 +      src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-+      src.PlacedFootprint = lp2_smaa_upload_footprints_[i];
++      src.PlacedFootprint = el_smaa_upload_footprints_[i];
 +      deferred_command_list_.D3DCopyTextureRegion(&dst, 0, 0, 0, &src,
 +                                                   nullptr);
 +      PushTransitionBarrier(luts[i], D3D12_RESOURCE_STATE_COPY_DEST,
 +                            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 +    }
-+    lp2_smaa_luts_uploaded_ = true;
++    el_smaa_luts_uploaded_ = true;
 +  }
 +
 +  // 3 passes: (UAV, SRVs...).
@@ -6165,20 +6165,20 @@ index 0ec70a7d1..659e38b24 100644
 +    srv_desc.Texture2D.MipLevels = 1;
 +    device->CreateShaderResourceView(resource, &srv_desc, handle.first);
 +  };
-+  uav(lp2_smaa_edges_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[0]);
++  uav(el_smaa_edges_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[0]);
 +  srv(source, kFxaaSourceTextureFormat, descriptors[1]);
-+  uav(lp2_smaa_weights_.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, descriptors[2]);
-+  srv(lp2_smaa_edges_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[3]);
-+  srv(lp2_smaa_area_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[4]);
-+  srv(lp2_smaa_search_.Get(), DXGI_FORMAT_R8_UNORM, descriptors[5]);
++  uav(el_smaa_weights_.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, descriptors[2]);
++  srv(el_smaa_edges_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[3]);
++  srv(el_smaa_area_.Get(), DXGI_FORMAT_R8G8_UNORM, descriptors[4]);
++  srv(el_smaa_search_.Get(), DXGI_FORMAT_R8_UNORM, descriptors[5]);
 +  uav(dest, ui::d3d12::D3D12Presenter::kGuestOutputFormat, descriptors[6]);
 +  srv(source, kFxaaSourceTextureFormat, descriptors[7]);
-+  srv(lp2_smaa_weights_.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, descriptors[8]);
++  srv(el_smaa_weights_.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, descriptors[8]);
 +
 +  float metrics[4] = {1.0f / float(width), 1.0f / float(height), float(width),
 +                      float(height)};
 +  deferred_command_list_.D3DSetComputeRootSignature(
-+      lp2_smaa_root_signature_.Get());
++      el_smaa_root_signature_.Get());
 +  deferred_command_list_.D3DSetComputeRoot32BitConstants(0, 4, metrics, 0);
 +  uint32_t groups_x = (width + 7) / 8, groups_y = (height + 7) / 8;
 +  auto pass = [&](uint32_t index, ID3D12Resource* target,
@@ -6196,7 +6196,7 @@ index 0ec70a7d1..659e38b24 100644
 +      deferred_command_list_.D3DSetComputeRootDescriptorTable(
 +          2 + i, descriptors[d].second);
 +    }
-+    SetExternalPipeline(lp2_smaa_pipelines_[index].Get());
++    SetExternalPipeline(el_smaa_pipelines_[index].Get());
 +    SubmitBarriers();
 +    deferred_command_list_.D3DDispatch(groups_x, groups_y, 1);
 +    if (target != dest) {
@@ -6204,8 +6204,8 @@ index 0ec70a7d1..659e38b24 100644
 +                            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 +    }
 +  };
-+  pass(0, lp2_smaa_edges_.Get(), 0, 1);
-+  pass(1, lp2_smaa_weights_.Get(), 2, 3);
++  pass(0, el_smaa_edges_.Get(), 0, 1);
++  pass(1, el_smaa_weights_.Get(), 2, 3);
 +  pass(2, dest, 6, 2);
 +  return true;
 +}
@@ -6223,36 +6223,36 @@ index 0ec70a7d1..659e38b24 100644
 +void D3D12CommandProcessor::FrOcclusionCloseOpen() {
 +  // A query can't stay open across command lists: one begun in this
 +  // submission and not ended yet is ended here, and its count dropped.
-+  if (lp2_oq_open_ >= 0 && lp2_oq_heap_) {
-+    deferred_command_list_.D3DEndOcclusion(lp2_oq_heap_, UINT(lp2_oq_open_));
++  if (el_oq_open_ >= 0 && el_oq_heap_) {
++    deferred_command_list_.D3DEndOcclusion(el_oq_heap_, UINT(el_oq_open_));
 +  }
-+  lp2_oq_open_ = -1;
++  el_oq_open_ = -1;
 +}
 +
 +void D3D12CommandProcessor::FrOcclusionPump() {
 +  uint64_t completed = GetCompletedSubmission();
 +  uint32_t scale = render_target_cache_->draw_resolution_scale_x() *
 +                   render_target_cache_->draw_resolution_scale_y();
-+  while (!lp2_oq_pending_.empty() &&
-+         lp2_oq_pending_.front().submission <= completed) {
-+    const FrOqPending& p = lp2_oq_pending_.front();
-+    uint64_t samples = lp2_oq_mapping_[p.slot];
++  while (!el_oq_pending_.empty() &&
++         el_oq_pending_.front().submission <= completed) {
++    const FrOqPending& p = el_oq_pending_.front();
++    uint64_t samples = el_oq_mapping_[p.slot];
 +    if (scale > 1 && samples) {
 +      samples = std::max<uint64_t>(1, (samples + scale / 2) / scale);
 +    }
-+    lp2_oq_last_[p.address] = uint32_t(std::min<uint64_t>(samples, 0x7FFFFFFF));
-+    lp2_oq_pending_.pop_front();
++    el_oq_last_[p.address] = uint32_t(std::min<uint64_t>(samples, 0x7FFFFFFF));
++    el_oq_pending_.pop_front();
 +  }
 +}
 +
 +bool D3D12CommandProcessor::FrOcclusionEvent(bool is_end,
 +                                              uint32_t report_address) {
-+  if (lp2_oq_failed_ ||
++  if (el_oq_failed_ ||
 +      render_target_cache_->GetPath() !=
 +          RenderTargetCache::Path::kHostRenderTargets) {
 +    return false;
 +  }
-+  if (!lp2_oq_heap_) {
++  if (!el_oq_heap_) {
 +    ID3D12Device* device = GetD3D12Provider().GetDevice();
 +    D3D12_QUERY_HEAP_DESC heap_desc = {};
 +    heap_desc.Type = D3D12_QUERY_HEAP_TYPE_OCCLUSION;
@@ -6263,21 +6263,21 @@ index 0ec70a7d1..659e38b24 100644
 +    void* mapping = nullptr;
 +    D3D12_RANGE read_range = {0, SIZE_T(kWetOqCount) * 8};
 +    if (FAILED(device->CreateQueryHeap(&heap_desc,
-+                                       IID_PPV_ARGS(&lp2_oq_heap_))) ||
++                                       IID_PPV_ARGS(&el_oq_heap_))) ||
 +        FAILED(device->CreateCommittedResource(
 +            &ui::d3d12::util::kHeapPropertiesReadback, D3D12_HEAP_FLAG_NONE,
 +            &buffer_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-+            IID_PPV_ARGS(&lp2_oq_readback_))) ||
-+        FAILED(lp2_oq_readback_->Map(0, &read_range, &mapping))) {
-+      ui::d3d12::util::ReleaseAndNull(lp2_oq_heap_);
-+      ui::d3d12::util::ReleaseAndNull(lp2_oq_readback_);
-+      lp2_oq_failed_ = true;
++            IID_PPV_ARGS(&el_oq_readback_))) ||
++        FAILED(el_oq_readback_->Map(0, &read_range, &mapping))) {
++      ui::d3d12::util::ReleaseAndNull(el_oq_heap_);
++      ui::d3d12::util::ReleaseAndNull(el_oq_readback_);
++      el_oq_failed_ = true;
 +      XELOGW("DS: host occlusion queries unavailable");
 +      return false;
 +    }
-+    lp2_oq_mapping_ = static_cast<const uint64_t*>(mapping);
-+    if (lp2_log_hook) {
-+      lp2_log_hook("GPU: occlusion queries measured on the host GPU");
++    el_oq_mapping_ = static_cast<const uint64_t*>(mapping);
++    if (el_log_hook) {
++      el_log_hook("GPU: occlusion queries measured on the host GPU");
 +    }
 +  }
 +  if (!BeginSubmission(true)) {
@@ -6285,33 +6285,33 @@ index 0ec70a7d1..659e38b24 100644
 +  }
 +  FrOcclusionPump();
 +  if (!is_end) {
-+    if (lp2_oq_open_ >= 0) {
++    if (el_oq_open_ >= 0) {
 +      // Begun twice: the first one is dropped.
-+      deferred_command_list_.D3DEndOcclusion(lp2_oq_heap_, UINT(lp2_oq_open_));
++      deferred_command_list_.D3DEndOcclusion(el_oq_heap_, UINT(el_oq_open_));
 +    }
-+    uint32_t slot = lp2_oq_next_;
-+    lp2_oq_next_ = (lp2_oq_next_ + 1) % kWetOqCount;
-+    deferred_command_list_.D3DBeginOcclusion(lp2_oq_heap_, slot);
-+    lp2_oq_open_ = slot;
-+    lp2_oq_open_submission_ = GetCurrentSubmission();
++    uint32_t slot = el_oq_next_;
++    el_oq_next_ = (el_oq_next_ + 1) % kWetOqCount;
++    deferred_command_list_.D3DBeginOcclusion(el_oq_heap_, slot);
++    el_oq_open_ = slot;
++    el_oq_open_submission_ = GetCurrentSubmission();
 +    return true;
 +  }
 +  // End: measure (if this query was begun in this command list), then answer
 +  // with the last count measured for this report.
-+  if (lp2_oq_open_ >= 0 && lp2_oq_open_submission_ == GetCurrentSubmission()) {
-+    uint32_t slot = uint32_t(lp2_oq_open_);
-+    deferred_command_list_.D3DEndOcclusion(lp2_oq_heap_, slot);
-+    deferred_command_list_.D3DResolveOcclusion(lp2_oq_heap_, slot, 1,
-+                                               lp2_oq_readback_,
++  if (el_oq_open_ >= 0 && el_oq_open_submission_ == GetCurrentSubmission()) {
++    uint32_t slot = uint32_t(el_oq_open_);
++    deferred_command_list_.D3DEndOcclusion(el_oq_heap_, slot);
++    deferred_command_list_.D3DResolveOcclusion(el_oq_heap_, slot, 1,
++                                               el_oq_readback_,
 +                                               UINT64(slot) * 8);
-+    if (lp2_oq_pending_.size() < kWetOqCount / 2) {
-+      lp2_oq_pending_.push_back({slot, report_address, GetCurrentSubmission()});
++    if (el_oq_pending_.size() < kWetOqCount / 2) {
++      el_oq_pending_.push_back({slot, report_address, GetCurrentSubmission()});
 +    }
 +  }
-+  lp2_oq_open_ = -1;
++  el_oq_open_ = -1;
 +  uint32_t count = 1000;   // never measured yet: Xenia's usual answer
-+  auto it = lp2_oq_last_.find(report_address);
-+  if (it != lp2_oq_last_.end()) {
++  auto it = el_oq_last_.find(report_address);
++  if (it != el_oq_last_.end()) {
 +    count = it->second;
 +  }
 +  auto* counts =
@@ -6324,12 +6324,12 @@ index 0ec70a7d1..659e38b24 100644
 +  counts->ZPass_B = count >> 1;
 +  static uint32_t answered = 0;
 +  uint32_t n = ++answered;
-+  if (lp2_log_hook && (n & (n - 1)) == 0 && n >= 64) {
++  if (el_log_hook && (n & (n - 1)) == 0 && n >= 64) {
 +    char text[120];
 +    std::snprintf(text, sizeof(text),
 +                  "GPU: occlusion query #%u (report %08X): %u samples", n,
 +                  report_address, count);
-+    lp2_log_hook(text);
++    el_log_hook(text);
 +  }
 +  return true;
 +}
@@ -6348,7 +6348,7 @@ index 88bdcb438..973e2a984 100644
  
 +#if XE_WET_RUNTIME
 +  // WET: GPU time per frame, split by kind of work (GPU timestamps around
-+  // each stretch; totals in xe::gpu::lp2_gpu_time_us). Begin returns the kind
++  // each stretch; totals in xe::gpu::el_gpu_time_us). Begin returns the kind
 +  // that was current, to pass back when the stretch ends.
 +  enum FrGpuCat : uint8_t {
 +    kWetGpuDraw,
@@ -6367,9 +6367,9 @@ index 88bdcb438..973e2a984 100644
 +  // 2 = texture loads, 3 = draws by render target setup.
 +  void FrNoteWork(int kind, const std::string& what, uint64_t amount);
 +  // The breakdown above costs CPU time (a string per draw), so it's only kept
-+  // with LP2_GPU_WORK_LOG=1.
-+  static bool FrWorkLogging() { return lp2_work_logging_; }
-+  static const bool lp2_work_logging_;
++  // with EL_GPU_WORK_LOG=1.
++  static bool FrWorkLogging() { return el_work_logging_; }
++  static const bool el_work_logging_;
 +  class FrGpuScope {
 +   public:
 +    FrGpuScope(D3D12CommandProcessor& cp, uint8_t cat, bool enabled = true)
@@ -6414,45 +6414,45 @@ index 88bdcb438..973e2a984 100644
 +  void FrOcclusionPump();
 +  void FrOcclusionCloseOpen();
 +  static constexpr uint32_t kWetOqCount = 4096;
-+  ID3D12QueryHeap* lp2_oq_heap_ = nullptr;
-+  ID3D12Resource* lp2_oq_readback_ = nullptr;
-+  const uint64_t* lp2_oq_mapping_ = nullptr;
-+  bool lp2_oq_failed_ = false;
-+  uint32_t lp2_oq_next_ = 0;
-+  int64_t lp2_oq_open_ = -1;            // slot of the query begun, not ended
-+  uint64_t lp2_oq_open_submission_ = 0;
++  ID3D12QueryHeap* el_oq_heap_ = nullptr;
++  ID3D12Resource* el_oq_readback_ = nullptr;
++  const uint64_t* el_oq_mapping_ = nullptr;
++  bool el_oq_failed_ = false;
++  uint32_t el_oq_next_ = 0;
++  int64_t el_oq_open_ = -1;            // slot of the query begun, not ended
++  uint64_t el_oq_open_submission_ = 0;
 +  struct FrOqPending {
 +    uint32_t slot;
 +    uint32_t address;
 +    uint64_t submission;
 +  };
-+  std::deque<FrOqPending> lp2_oq_pending_;
-+  std::unordered_map<uint32_t, uint32_t> lp2_oq_last_;   // address -> count
++  std::deque<FrOqPending> el_oq_pending_;
++  std::unordered_map<uint32_t, uint32_t> el_oq_last_;   // address -> count
 +  static constexpr uint32_t kWetTsPerFrame = 4096;
-+  ID3D12QueryHeap* lp2_ts_heap_ = nullptr;
-+  ID3D12Resource* lp2_ts_readback_ = nullptr;
-+  double lp2_ts_us_per_tick_ = 0.0;
-+  uint32_t lp2_ts_count_[kQueueFrames] = {};
++  ID3D12QueryHeap* el_ts_heap_ = nullptr;
++  ID3D12Resource* el_ts_readback_ = nullptr;
++  double el_ts_us_per_tick_ = 0.0;
++  uint32_t el_ts_count_[kQueueFrames] = {};
 +  // Kind of work from each timestamp to the next.
-+  uint8_t lp2_ts_label_[kQueueFrames][kWetTsPerFrame];
-+  uint32_t lp2_ts_slot_ = 0;
-+  uint32_t lp2_ts_submission_first_ = 0;
-+  bool lp2_ts_frame_ = false;
-+  uint8_t lp2_gpu_cat_ = kWetGpuDraw;
++  uint8_t el_ts_label_[kQueueFrames][kWetTsPerFrame];
++  uint32_t el_ts_slot_ = 0;
++  uint32_t el_ts_submission_first_ = 0;
++  bool el_ts_frame_ = false;
++  uint8_t el_gpu_cat_ = kWetGpuDraw;
 +  struct FrWork {
 +    uint64_t count = 0;
 +    uint64_t amount = 0;
 +  };
-+  std::unordered_map<std::string, FrWork> lp2_work_[5];
-+  uint32_t lp2_work_frames_ = 0;
++  std::unordered_map<std::string, FrWork> el_work_[5];
++  uint32_t el_work_frames_ = 0;
 +  // One frame in every 600 is also logged in order.
-+  bool lp2_trace_frame_ = false;
-+  std::vector<std::string> lp2_trace_;
-+  std::string lp2_trace_last_draw_;
-+  uint32_t lp2_trace_draw_run_ = 0;
++  bool el_trace_frame_ = false;
++  std::vector<std::string> el_trace_;
++  std::string el_trace_last_draw_;
++  uint32_t el_trace_draw_run_ = 0;
 +  void FrTraceFlushDraws();
 +  void FrLogWork();
-+  std::atomic<uint64_t> lp2_4x_fills_redirected_{0};
++  std::atomic<uint64_t> el_4x_fills_redirected_{0};
 +  // Why a 4x draw can't be drawn at 1x, or nullptr if it can.
 +  const char* FrRedirect4xFillBlocker(const D3D12Shader& vertex_shader,
 +                                       const D3D12Shader* pixel_shader,
@@ -6471,7 +6471,7 @@ index 88bdcb438..973e2a984 100644
    struct ApplyGammaConstants {
      uint32_t size[2];
 +#if XE_WET_RUNTIME
-+    // lp2_colour.h (ignored by the original shaders).
++    // el_colour.h (ignored by the original shaders).
 +    float brightness, contrast, gamma_inv, saturation;
 +    uint32_t filter, frame;
 +    float filter_strength;
@@ -6485,21 +6485,21 @@ index 88bdcb438..973e2a984 100644
    };
    Microsoft::WRL::ComPtr<ID3D12RootSignature> apply_gamma_root_signature_;
 +#if XE_WET_RUNTIME
-+  // lp2_colour.h: the gamma ramp passes with the colour adjustment (table,
++  // el_colour.h: the gamma ramp passes with the colour adjustment (table,
 +  // table + FXAA luma, PWL, PWL + FXAA luma), compiled when first needed.
-+  Microsoft::WRL::ComPtr<ID3D12PipelineState> lp2_colour_pipelines_[4];
-+  bool lp2_colour_pipelines_tried_[4] = {};
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> el_colour_pipelines_[4];
++  bool el_colour_pipelines_tried_[4] = {};
 +  ID3D12PipelineState* FrColourPipeline(int variant);
-+  // lp2_readback.h: resolve results read back into guest memory.
++  // el_readback.h: resolve results read back into guest memory.
 +  void FrReadbackResolve(uint32_t written_address, uint32_t written_length,
 +                          reg::RB_COPY_DEST_INFO copy_dest_info,
 +                          bool is_scaled);
-+  Microsoft::WRL::ComPtr<ID3D12RootSignature> lp2_downscale_root_signature_;
-+  Microsoft::WRL::ComPtr<ID3D12PipelineState> lp2_downscale_pipeline_;
-+  bool lp2_downscale_tried_ = false;
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_downscale_buffer_;
-+  uint32_t lp2_downscale_buffer_size_ = 0;
-+  uint64_t lp2_readback_count_ = 0, lp2_readback_bytes_ = 0;
++  Microsoft::WRL::ComPtr<ID3D12RootSignature> el_downscale_root_signature_;
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> el_downscale_pipeline_;
++  bool el_downscale_tried_ = false;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_downscale_buffer_;
++  uint32_t el_downscale_buffer_size_ = 0;
++  uint64_t el_readback_count_ = 0, el_readback_bytes_ = 0;
 +  // Resolves repeated every frame (the scene's own render targets) stop being
 +  // read back after a second of it: only one-off ones (generated textures)
 +  // are read by the CPU. Key: address << 32 | length.
@@ -6507,7 +6507,7 @@ index 88bdcb438..973e2a984 100644
 +    uint64_t last_frame = 0;
 +    uint32_t frames = 0;
 +  };
-+  std::unordered_map<uint64_t, FrResolveStreak> lp2_resolve_streaks_;
++  std::unordered_map<uint64_t, FrResolveStreak> el_resolve_streaks_;
 +#endif
    Microsoft::WRL::ComPtr<ID3D12PipelineState> apply_gamma_table_pipeline_;
    Microsoft::WRL::ComPtr<ID3D12PipelineState>
@@ -6517,7 +6517,7 @@ index 88bdcb438..973e2a984 100644
    uint64_t fxaa_source_texture_submission_ = 0;
  
 +#if XE_WET_RUNTIME
-+  // WET: SMAA 1x (lp2_smaa.h). Compiled and set up the first time it's used;
++  // WET: SMAA 1x (el_smaa.h). Compiled and set up the first time it's used;
 +  // false if anything failed (then the frame gets no anti-aliasing).
 +  bool FrSmaaInitialize();
 +  // Runs the three passes from `source` (the FXAA source texture, in
@@ -6528,7 +6528,7 @@ index 88bdcb438..973e2a984 100644
 +
 +  // WET: black frame detector - 9 texels of every front buffer are read back,
 +  // and a single dark frame (or up to 4) between bright ones is logged with
-+  // what the front buffer was. LP2_NO_BLACK_DETECT=1 turns it off.
++  // what the front buffer was. EL_NO_BLACK_DETECT=1 turns it off.
 +  void FrBlackFrameSample(ID3D12Resource* front, D3D12_RESOURCE_STATES state);
 +  void FrBlackFrameCheck();
 +  static constexpr uint32_t kWetBlackSlots = 8;
@@ -6543,32 +6543,32 @@ index 88bdcb438..973e2a984 100644
 +    uint32_t format = 0;
 +    bool pending = false;
 +  };
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_black_readback_;
-+  bool lp2_black_tried_ = false;
-+  FrBlackSlot lp2_black_slots_[kWetBlackSlots];
-+  uint64_t lp2_black_swap_ = 0;
-+  uint64_t lp2_black_checked_ = 0;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_black_readback_;
++  bool el_black_tried_ = false;
++  FrBlackSlot el_black_slots_[kWetBlackSlots];
++  uint64_t el_black_swap_ = 0;
++  uint64_t el_black_checked_ = 0;
 +  // State of the frames already checked.
-+  uint32_t lp2_black_run_ = 0;
-+  bool lp2_black_bright_before_ = false;
-+  FrBlackSlot lp2_black_first_dark_;
-+  double lp2_black_prev_time_ = 0.0;
-+  double lp2_black_gap_ = 0.0;
-+  uint32_t lp2_black_flashes_ = 0;
-+  bool lp2_smaa_tried_ = false;
-+  bool lp2_smaa_ready_ = false;
-+  bool lp2_smaa_luts_uploaded_ = false;
-+  Microsoft::WRL::ComPtr<ID3D12RootSignature> lp2_smaa_root_signature_;
-+  Microsoft::WRL::ComPtr<ID3D12PipelineState> lp2_smaa_pipelines_[3];
++  uint32_t el_black_run_ = 0;
++  bool el_black_bright_before_ = false;
++  FrBlackSlot el_black_first_dark_;
++  double el_black_prev_time_ = 0.0;
++  double el_black_gap_ = 0.0;
++  uint32_t el_black_flashes_ = 0;
++  bool el_smaa_tried_ = false;
++  bool el_smaa_ready_ = false;
++  bool el_smaa_luts_uploaded_ = false;
++  Microsoft::WRL::ComPtr<ID3D12RootSignature> el_smaa_root_signature_;
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> el_smaa_pipelines_[3];
 +  // Edges (R8G8) and blending weights (R8G8B8A8), frame-sized, kept in
 +  // NON_PIXEL_SHADER_RESOURCE; the lookup textures and their upload buffer.
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_smaa_edges_;
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_smaa_weights_;
-+  uint64_t lp2_smaa_textures_submission_ = 0;
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_smaa_area_;
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_smaa_search_;
-+  Microsoft::WRL::ComPtr<ID3D12Resource> lp2_smaa_upload_;
-+  D3D12_PLACED_SUBRESOURCE_FOOTPRINT lp2_smaa_upload_footprints_[2];
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_smaa_edges_;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_smaa_weights_;
++  uint64_t el_smaa_textures_submission_ = 0;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_smaa_area_;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_smaa_search_;
++  Microsoft::WRL::ComPtr<ID3D12Resource> el_smaa_upload_;
++  D3D12_PLACED_SUBRESOURCE_FOOTPRINT el_smaa_upload_footprints_[2];
 +#endif
 +
    // Unsubmitted barrier batch.
@@ -6587,7 +6587,7 @@ index 342d282cf..65a8abf65 100644
 +                                     reg::RB_COPY_DEST_INFO* copy_dest_info_out,
 +                                     bool* written_scaled_out) {
 +#if XE_WET_RUNTIME
-+  D3D12CommandProcessor::FrGpuScope lp2_gpu_scope(
++  D3D12CommandProcessor::FrGpuScope el_gpu_scope(
 +      command_processor_, D3D12CommandProcessor::kWetGpuResolve);
 +#endif
    written_address_out = 0;
@@ -6637,16 +6637,16 @@ index 342d282cf..65a8abf65 100644
      const Transfer::Rectangle* resolve_clear_rectangle) {
 +#if XE_WET_RUNTIME
 +  // Called for every draw; only time it when there's something to copy.
-+  bool lp2_gpu_work = render_target_resolve_clear_values && resolve_clear_rectangle;
-+  for (uint32_t i = 0; !lp2_gpu_work && render_target_transfers &&
++  bool el_gpu_work = render_target_resolve_clear_values && resolve_clear_rectangle;
++  for (uint32_t i = 0; !el_gpu_work && render_target_transfers &&
 +                       i < render_target_count;
 +       ++i) {
-+    lp2_gpu_work = !render_target_transfers[i].empty();
++    el_gpu_work = !render_target_transfers[i].empty();
 +  }
-+  D3D12CommandProcessor::FrGpuScope lp2_gpu_scope(
++  D3D12CommandProcessor::FrGpuScope el_gpu_scope(
 +      command_processor_, D3D12CommandProcessor::kWetGpuTransfer,
-+      lp2_gpu_work);
-+  if (lp2_gpu_work && render_target_transfers &&
++      el_gpu_work);
++  if (el_gpu_work && render_target_transfers &&
 +      D3D12CommandProcessor::FrWorkLogging()) {
 +    for (uint32_t i = 0; i < render_target_count; ++i) {
 +      if (!render_targets[i]) {
@@ -6689,7 +6689,7 @@ index 342d282cf..65a8abf65 100644
                                                 uint32_t dump_pitch) {
    assert_true(GetPath() == Path::kHostRenderTargets);
 +#if XE_WET_RUNTIME
-+  D3D12CommandProcessor::FrGpuScope lp2_gpu_scope(
++  D3D12CommandProcessor::FrGpuScope el_gpu_scope(
 +      command_processor_, D3D12CommandProcessor::kWetGpuResolveDump);
 +#endif
  
@@ -6719,7 +6719,7 @@ index 901d45925..7586e9560 100644
  bool D3D12SharedMemory::UploadRanges(
      const std::vector<std::pair<uint32_t, uint32_t>>& upload_page_ranges) {
 +#if XE_WET_RUNTIME
-+  D3D12CommandProcessor::FrGpuScope lp2_gpu_scope(
++  D3D12CommandProcessor::FrGpuScope el_gpu_scope(
 +      command_processor_, D3D12CommandProcessor::kWetGpuUpload,
 +      !upload_page_ranges.empty());
 +#endif
@@ -6770,14 +6770,14 @@ index b96c200b9..10d56e000 100644
 +  // the shader asks for (the TODO above). Fracture reads its shadow map
 +  // with a bilinear override in some shaders; filtered on the host, depths
 +  // were averaged across silhouettes before the shadow comparison - flicker
-+  // on necks and waists as the fighters moved. LP2_DEPTH_TEX_FILTER=1 lets
++  // on necks and waists as the fighters moved. EL_DEPTH_TEX_FILTER=1 lets
 +  // the host filter them again.
 +  {
-+    static const bool lp2_filter_depth = [] {
-+      const char* v = std::getenv("LP2_DEPTH_TEX_FILTER");
++    static const bool el_filter_depth = [] {
++      const char* v = std::getenv("EL_DEPTH_TEX_FILTER");
 +      return v && std::atoi(v) != 0;
 +    }();
-+    if (!lp2_filter_depth && (fetch.format == xenos::TextureFormat::k_24_8 ||
++    if (!el_filter_depth && (fetch.format == xenos::TextureFormat::k_24_8 ||
 +                              fetch.format == xenos::TextureFormat::k_24_8_FLOAT)) {
 +      parameters.aniso_filter = xenos::AnisoFilter::kDisabled;
 +      parameters.mag_linear = 0;
@@ -6810,33 +6810,33 @@ index b96c200b9..10d56e000 100644
 +                                           layout.base.level_data_extent_bytes);
 +    if (scaled) {
 +      // Two front buffers alternate: keep both (slot by the page's order).
-+      uint32_t slot = lp2_front_buffer_first[0].load() == (key.base_page << 12)
++      uint32_t slot = el_front_buffer_first[0].load() == (key.base_page << 12)
 +                          ? 0
-+                          : lp2_front_buffer_first[1].load() ==
++                          : el_front_buffer_first[1].load() ==
 +                                    (key.base_page << 12)
 +                                ? 1
-+                                : (lp2_front_buffer_first[0].load() == 0 ? 0 : 1);
-+      if (lp2_front_buffer_first[slot].load() != (key.base_page << 12) &&
-+          lp2_front_buffer_first[0].load() && lp2_front_buffer_first[1].load()) {
++                                : (el_front_buffer_first[0].load() == 0 ? 0 : 1);
++      if (el_front_buffer_first[slot].load() != (key.base_page << 12) &&
++          el_front_buffer_first[0].load() && el_front_buffer_first[1].load()) {
 +        // A third buffer: replace the older slot.
-+        lp2_front_buffer_first[0] = lp2_front_buffer_first[1].load();
-+        lp2_front_buffer_last[0] = lp2_front_buffer_last[1].load();
++        el_front_buffer_first[0] = el_front_buffer_first[1].load();
++        el_front_buffer_last[0] = el_front_buffer_last[1].load();
 +        slot = 1;
 +      }
-+      lp2_front_buffer_first[slot] = key.base_page << 12;
-+      lp2_front_buffer_last[slot] =
++      el_front_buffer_first[slot] = key.base_page << 12;
++      el_front_buffer_last[slot] =
 +          (key.base_page << 12) + layout.base.level_data_extent_bytes - 1;
 +    }
 +    bool known = false;
 +    for (uint32_t page : scaled_pages) {
 +      known |= page == key.base_page;
 +    }
-+    lp2_swap_info = (key.base_page << 12) | (scaled ? 1u : 0u);
++    el_swap_info = (key.base_page << 12) | (scaled ? 1u : 0u);
 +    if (scaled && !known) {
 +      scaled_pages[next_slot++ & 3] = key.base_page;
 +    } else if (!scaled && known) {
 +      key.scaled_resolve = 1;
-+      lp2_swap_info |= 2u;
++      el_swap_info |= 2u;
 +      if (++fallbacks <= 20 || (fallbacks & (fallbacks - 1)) == 0) {
 +        // Which parts of it are still marked (first page, middle, last page).
 +        uint32_t extent = layout.base.level_data_extent_bytes;
@@ -6851,7 +6851,7 @@ index b96c200b9..10d56e000 100644
 +            FrIsRangeScaledResolved(start + (extent / 2 & ~4095u), 4096),
 +            FrIsRangeScaledResolved(start + ((extent - 1) & ~4095u), 4096));
 +        if (fallbacks <= 6) {
-+          lp2_trace_resolves = 6;
++          el_trace_resolves = 6;
 +        }
 +      }
 +    }
@@ -6859,7 +6859,7 @@ index b96c200b9..10d56e000 100644
 +#endif
 +#if XE_WET_RUNTIME
 +  else {
-+    lp2_swap_info = key.base_page << 12;
++    el_swap_info = key.base_page << 12;
 +  }
 +#endif
    D3D12Texture* texture = static_cast<D3D12Texture*>(FindOrCreateTexture(key));
@@ -6868,7 +6868,7 @@ index b96c200b9..10d56e000 100644
    }
 +#if XE_WET_RUNTIME
 +  if (texture->key().scaled_resolve) {
-+    lp2_swap_info |= 4u;
++    el_swap_info |= 4u;
 +  }
 +#endif
    texture->MarkAsUsed();
@@ -6878,9 +6878,9 @@ index b96c200b9..10d56e000 100644
      desc.Width *= draw_resolution_scale_x();
      desc.Height *= draw_resolution_scale_y();
    }
-+  // LP2: an HD replacement (button icons) - RGBA8, larger.
-+  uint32_t lp2_hd_scale = 0;
-+  if (lp2_texture_replace && !key.scaled_resolve && key.tiled &&
++  // EL: an HD replacement (button icons) - RGBA8, larger.
++  uint32_t el_hd_scale = 0;
++  if (el_texture_replace && !key.scaled_resolve && key.tiled &&
 +      key.dimension == xenos::DataDimension::k2DOrStacked &&
 +      key.GetDepthOrArraySize() == 1 &&
 +      (key.format == xenos::TextureFormat::k_DXT1 ||
@@ -6889,16 +6889,16 @@ index b96c200b9..10d56e000 100644
 +       (key.format == xenos::TextureFormat::k_8_8_8_8 &&
 +        key.GetWidth() <= 128 && key.GetHeight() <= 64))) {
 +    const uint8_t* data =
-+        shared_memory().lp2_memory().TranslatePhysical<const uint8_t*>(
++        shared_memory().el_memory().TranslatePhysical<const uint8_t*>(
 +            key.base_page << 12);
 +    uint32_t pitch_blocks = ((key.GetWidth() + 3) / 4 + 31) & ~31u;
 +    uint32_t scale = 0;
-+    if (data && lp2_texture_replace(uint32_t(key.format), key.GetWidth(),
++    if (data && el_texture_replace(uint32_t(key.format), key.GetWidth(),
 +                                     key.GetHeight(), true,
 +                                     uint32_t(key.endianness), pitch_blocks,
 +                                     data, scale, nullptr) &&
 +        scale >= 2 && scale <= 8) {
-+      lp2_hd_scale = scale;
++      el_hd_scale = scale;
 +      desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 +      desc.Width *= scale;
 +      desc.Height *= scale;
@@ -6915,20 +6915,20 @@ index b96c200b9..10d56e000 100644
 -      new D3D12Texture(*this, key, resource.Get(), resource_state));
 +  auto* d3d12_texture =
 +      new D3D12Texture(*this, key, resource.Get(), resource_state);
-+  d3d12_texture->lp2_hd_scale = lp2_hd_scale;
++  d3d12_texture->el_hd_scale = el_hd_scale;
 +  return std::unique_ptr<Texture>(d3d12_texture);
 +}
 +
-+bool D3D12TextureCache::Lp2LoadHdTexture(Texture& base_texture) {
++bool D3D12TextureCache::ElLoadHdTexture(Texture& base_texture) {
 +  D3D12Texture& texture = static_cast<D3D12Texture&>(base_texture);
 +  TextureKey key = texture.key();
-+  uint32_t scale = texture.lp2_hd_scale;
++  uint32_t scale = texture.el_hd_scale;
 +  const uint8_t* data =
-+      shared_memory().lp2_memory().TranslatePhysical<const uint8_t*>(
++      shared_memory().el_memory().TranslatePhysical<const uint8_t*>(
 +          key.base_page << 12);
 +  uint32_t pitch_blocks = ((key.GetWidth() + 3) / 4 + 31) & ~31u;
 +  std::vector<uint8_t> level;
-+  if (!data || !lp2_texture_replace(uint32_t(key.format), key.GetWidth(),
++  if (!data || !el_texture_replace(uint32_t(key.format), key.GetWidth(),
 +                                     key.GetHeight(), true,
 +                                     uint32_t(key.endianness), pitch_blocks,
 +                                     data, scale, &level)) {
@@ -7022,12 +7022,12 @@ index b96c200b9..10d56e000 100644
                                                                bool load_base,
                                                                bool load_mips) {
 +#if XE_WET_RUNTIME
-+  D3D12CommandProcessor::FrGpuScope lp2_gpu_scope(
++  D3D12CommandProcessor::FrGpuScope el_gpu_scope(
 +      command_processor_, D3D12CommandProcessor::kWetGpuTexture);
 +#endif
    D3D12Texture& d3d12_texture = static_cast<D3D12Texture&>(texture);
-+  if (d3d12_texture.lp2_hd_scale) {
-+    return Lp2LoadHdTexture(d3d12_texture);
++  if (d3d12_texture.el_hd_scale) {
++    return ElLoadHdTexture(d3d12_texture);
 +  }
    TextureKey texture_key = d3d12_texture.key();
  
@@ -7040,16 +7040,16 @@ index b96c200b9..10d56e000 100644
 +  // WET: if only part of a resolved 2D texture has been resolved over since it
 +  // was last loaded, reload only the 32-row strips of tiles covering it (the
 +  // rest of the host texture still holds the same data).
-+  uint32_t lp2_row_first = 0, lp2_row_count = 0;  // in blocks; count 0 = all
++  uint32_t el_row_first = 0, el_row_count = 0;  // in blocks; count 0 = all
 +  {
 +    static const bool partial_allowed =
-+        !std::getenv("LP2_NO_PARTIAL_TEXTURE_RELOAD");
++        !std::getenv("EL_NO_PARTIAL_TEXTURE_RELOAD");
 +    uint32_t lo, hi;
 +    if (partial_allowed && texture_resolution_scaled && load_base &&
 +        !load_mips && texture_key.tiled && !is_3d && array_size == 1 &&
 +        texture_key.mip_max_level == 0 && guest_layout.packed_level != 0 &&
-+        d3d12_texture.lp2_base_loaded_ &&
-+        FrResolvedSince(d3d12_texture.lp2_loaded_resolve_seq_,
++        d3d12_texture.el_base_loaded_ &&
++        FrResolvedSince(d3d12_texture.el_loaded_resolve_seq_,
 +                         texture_key.base_page << 12,
 +                         d3d12_texture.GetGuestBaseSize(), lo, hi)) {
 +      uint32_t macro_row_bytes =
@@ -7063,14 +7063,14 @@ index b96c200b9..10d56e000 100644
 +                xenos::kTextureTileWidthHeight,
 +            height_blocks);
 +        if (row_first < row_end && (row_end - row_first) * 4 <= height_blocks * 3) {
-+          lp2_row_first = row_first;
-+          lp2_row_count = row_end - row_first;
++          el_row_first = row_first;
++          el_row_count = row_end - row_first;
 +        }
 +      }
 +    }
 +  }
 +  // Recorded once the load has been submitted (at the end).
-+  const uint64_t lp2_resolve_seq_at_load = FrResolveSequence();
++  const uint64_t el_resolve_seq_at_load = FrResolveSequence();
 +  if (D3D12CommandProcessor::FrWorkLogging()) {
 +    command_processor_.FrNoteWork(
 +        2,
@@ -7082,8 +7082,8 @@ index b96c200b9..10d56e000 100644
 +                    texture_resolution_scaled ? " (resolved, scaled)" : "",
 +                    load_mips && uint32_t(texture_key.mip_max_level) ? " +mips"
 +                                                                     : "",
-+                    lp2_row_count ? fmt::format(" rows {}-{} only", lp2_row_first,
-+                                                lp2_row_first + lp2_row_count)
++                    el_row_count ? fmt::format(" rows {}-{} only", el_row_first,
++                                                el_row_first + el_row_count)
 +                                  : std::string()),
 +        1);
 +  }
@@ -7097,8 +7097,8 @@ index b96c200b9..10d56e000 100644
          level_host_slice_layout.Footprint.Width * texture_resolution_scale_x,
          UINT(host_block_width));
 +#if XE_WET_RUNTIME
-+    if (lp2_row_count && is_base) {
-+      level_host_slice_layout.Footprint.Height = lp2_row_count * block_height;
++    if (el_row_count && is_base) {
++      level_host_slice_layout.Footprint.Height = el_row_count * block_height;
 +    }
 +#endif
      level_host_slice_layout.Footprint.Height = xe::round_up(
@@ -7109,11 +7109,11 @@ index b96c200b9..10d56e000 100644
      load_constants.size_blocks[2] = level_depth;
      load_constants.height_texels = level_height;
 +#if XE_WET_RUNTIME
-+    if (lp2_row_count && is_base) {
-+      load_constants.size_blocks[1] = lp2_row_count * texture_resolution_scale_y;
-+      load_constants.height_texels = lp2_row_count * block_height;
++    if (el_row_count && is_base) {
++      load_constants.size_blocks[1] = el_row_count * texture_resolution_scale_y;
++      load_constants.height_texels = el_row_count * block_height;
 +      load_constants.guest_offset +=
-+          lp2_row_first * level_guest_layout.row_pitch_bytes *
++          el_row_first * level_guest_layout.row_pitch_bytes *
 +          (texture_resolution_scale_x * texture_resolution_scale_y);
 +    }
 +#endif
@@ -7126,8 +7126,8 @@ index b96c200b9..10d56e000 100644
      }
 +    UINT dest_y = 0;
 +#if XE_WET_RUNTIME
-+    if (lp2_row_count && level == 0) {
-+      dest_y = lp2_row_first * block_height * texture_resolution_scale_y;
++    if (el_row_count && level == 0) {
++      dest_y = el_row_first * block_height * texture_resolution_scale_y;
 +    }
 +#endif
      for (uint32_t slice = 0; slice < array_size; ++slice) {
@@ -7142,8 +7142,8 @@ index b96c200b9..10d56e000 100644
  
 +#if XE_WET_RUNTIME
 +  if (load_base) {
-+    d3d12_texture.lp2_loaded_resolve_seq_ = lp2_resolve_seq_at_load;
-+    d3d12_texture.lp2_base_loaded_ = true;
++    d3d12_texture.el_loaded_resolve_seq_ = el_resolve_seq_at_load;
++    d3d12_texture.el_base_loaded_ = true;
 +  }
 +#endif
    return true;
@@ -7153,7 +7153,7 @@ index b96c200b9..10d56e000 100644
    } else {
      desc.Format = GetDXGIUnormFormat(texture_key);
    }
-+  if (texture.lp2_hd_scale) {
++  if (texture.el_hd_scale) {
 +    desc.Format = is_signed ? DXGI_FORMAT_R8G8B8A8_SNORM
 +                            : DXGI_FORMAT_R8G8B8A8_UNORM;
 +  }
@@ -7188,7 +7188,7 @@ index 0f9ffa650..10f1a5312 100644
 +#if XE_WET_RUNTIME
 +  // WET: the last front buffer's address | 1 if marked scaled, | 2 if shown
 +  // scaled although not marked, | 4 if the texture is the scaled copy.
-+  uint32_t lp2_swap_info = 0;
++  uint32_t el_swap_info = 0;
 +#endif
  
   protected:
@@ -7197,7 +7197,7 @@ index 0f9ffa650..10f1a5312 100644
    std::unique_ptr<Texture> CreateTexture(TextureKey key) override;
  
    // This binds pipelines, allocates descriptors, and copies!
-+  bool Lp2LoadHdTexture(Texture& texture);
++  bool ElLoadHdTexture(Texture& texture);
    bool LoadTextureDataFromResidentMemoryImpl(Texture& texture, bool load_base,
                                               bool load_mips) override;
  
@@ -7219,7 +7219,7 @@ index adaefcd4c..6b5f03490 100644
          }
 +#if XE_WET_RUNTIME
 +        else {
-+          lp2_skipped_draws.fetch_add(1, std::memory_order_relaxed);
++          el_skipped_draws.fetch_add(1, std::memory_order_relaxed);
 +        }
 +#endif
        } break;
@@ -7231,7 +7231,7 @@ index adaefcd4c..6b5f03490 100644
          }
 +#if XE_WET_RUNTIME
 +        else {
-+          lp2_skipped_draws.fetch_add(1, std::memory_order_relaxed);
++          el_skipped_draws.fetch_add(1, std::memory_order_relaxed);
 +        }
 +#endif
        } break;
@@ -7357,11 +7357,11 @@ index 1f68826d5..cbdcd1d0a 100644
    void* WriteCommand(Command command, size_t arguments_size_bytes);
  
    const D3D12CommandProcessor& command_processor_;
-diff --git a/src/xenia/gpu/d3d12/lp2_colour.h b/src/xenia/gpu/d3d12/lp2_colour.h
+diff --git a/src/xenia/gpu/d3d12/el_colour.h b/src/xenia/gpu/d3d12/el_colour.h
 new file mode 100644
 index 000000000..3da2e6065
 --- /dev/null
-+++ b/src/xenia/gpu/d3d12/lp2_colour.h
++++ b/src/xenia/gpu/d3d12/el_colour.h
 @@ -0,0 +1,218 @@
 +/**
 + * WET recomp: brightness / contrast / gamma / saturation (wet.ini, F1).
@@ -7386,23 +7386,23 @@ index 000000000..3da2e6065
 +
 +// Percentages: brightness -50...50 (0 = as is), contrast, gamma and saturation
 +// 100 = as is.
-+extern std::atomic<bool> lp2_refresh_memory_every_frame;
-+extern std::atomic<int> lp2_brightness, lp2_contrast, lp2_gamma,
-+    lp2_saturation;
++extern std::atomic<bool> el_refresh_memory_every_frame;
++extern std::atomic<int> el_brightness, el_contrast, el_gamma,
++    el_saturation;
 +// Screen filter (0 off, 1 gritty grain, 2 horror, 3 comic, 5 CRT,
 +// 6 night vision, 7 blood rage, 9 vivid; 4 and 8 are gone)
 +// and its strength in percent.
-+extern std::atomic<int> lp2_screen_filter, lp2_screen_filter_strength;
++extern std::atomic<int> el_screen_filter, el_screen_filter_strength;
 +
 +inline bool FrColourAdjusted() {
-+  return lp2_brightness.load(std::memory_order_relaxed) != 0 ||
-+         lp2_contrast.load(std::memory_order_relaxed) != 100 ||
-+         lp2_gamma.load(std::memory_order_relaxed) != 100 ||
-+         lp2_saturation.load(std::memory_order_relaxed) != 100 ||
-+         lp2_screen_filter.load(std::memory_order_relaxed) != 0;
++  return el_brightness.load(std::memory_order_relaxed) != 0 ||
++         el_contrast.load(std::memory_order_relaxed) != 100 ||
++         el_gamma.load(std::memory_order_relaxed) != 100 ||
++         el_saturation.load(std::memory_order_relaxed) != 100 ||
++         el_screen_filter.load(std::memory_order_relaxed) != 0;
 +}
 +
-+namespace lp2_colour {
++namespace el_colour {
 +
 +inline const char* Source() {
 +  return R"HLSL(
@@ -7554,7 +7554,7 @@ index 000000000..3da2e6065
 +  const char* source = Source();
 +  ID3DBlob* code = nullptr;
 +  ID3DBlob* errors = nullptr;
-+  HRESULT hr = compile(source, std::strlen(source), "lp2_colour.hlsl", macros,
++  HRESULT hr = compile(source, std::strlen(source), "el_colour.hlsl", macros,
 +                       nullptr, "main", "cs_5_1",
 +                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
 +  if (errors) {
@@ -7575,17 +7575,17 @@ index 000000000..3da2e6065
 +  return result;
 +}
 +
-+}  // namespace lp2_colour
++}  // namespace el_colour
 +}  // namespace d3d12
 +}  // namespace gpu
 +}  // namespace xe
 +
 +#endif  // XENIA_GPU_D3D12_WET_COLOUR_H_
-diff --git a/src/xenia/gpu/d3d12/lp2_depth24.h b/src/xenia/gpu/d3d12/lp2_depth24.h
+diff --git a/src/xenia/gpu/d3d12/el_depth24.h b/src/xenia/gpu/d3d12/el_depth24.h
 new file mode 100644
 index 000000000..211c71d68
 --- /dev/null
-+++ b/src/xenia/gpu/d3d12/lp2_depth24.h
++++ b/src/xenia/gpu/d3d12/el_depth24.h
 @@ -0,0 +1,128 @@
 +// WET: the pixel shaders that round depth to the guest's 24-bit float
 +// precision (depth_float24_convert_in_pixel_shader) for draws without a guest
@@ -7616,7 +7616,7 @@ index 000000000..211c71d68
 +namespace xe {
 +namespace gpu {
 +namespace d3d12 {
-+namespace lp2_depth24 {
++namespace el_depth24 {
 +
 +inline const char* Source() {
 +  return R"HLSL(
@@ -7685,7 +7685,7 @@ index 000000000..211c71d68
 +  const char* source = Source();
 +  ID3DBlob* code = nullptr;
 +  ID3DBlob* errors = nullptr;
-+  HRESULT hr = compile(source, std::strlen(source), "lp2_depth24.hlsl",
++  HRESULT hr = compile(source, std::strlen(source), "el_depth24.hlsl",
 +                       nullptr, nullptr, round ? "RoundMain" : "TruncateMain",
 +                       "ps_5_1", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code,
 +                       &errors);
@@ -7709,17 +7709,17 @@ index 000000000..211c71d68
 +  return result;
 +}
 +
-+}  // namespace lp2_depth24
++}  // namespace el_depth24
 +}  // namespace d3d12
 +}  // namespace gpu
 +}  // namespace xe
 +
 +#endif  // XENIA_GPU_D3D12_WET_DEPTH24_H_
-diff --git a/src/xenia/gpu/d3d12/lp2_readback.h b/src/xenia/gpu/d3d12/lp2_readback.h
+diff --git a/src/xenia/gpu/d3d12/el_readback.h b/src/xenia/gpu/d3d12/el_readback.h
 new file mode 100644
 index 000000000..8ae14e0c6
 --- /dev/null
-+++ b/src/xenia/gpu/d3d12/lp2_readback.h
++++ b/src/xenia/gpu/d3d12/el_readback.h
 @@ -0,0 +1,181 @@
 +/**
 + * Fracture recomp: reading render-to-texture results back into guest
@@ -7744,9 +7744,9 @@ index 000000000..8ae14e0c6
 +namespace d3d12 {
 +
 +// 0: no readback (Xenia's default), 1: every resolve, synchronously.
-+extern std::atomic<int> lp2_readback_resolve;
++extern std::atomic<int> el_readback_resolve;
 +
-+namespace lp2_readback {
++namespace el_readback {
 +
 +struct Constants {
 +  uint32_t scale_x;
@@ -7875,7 +7875,7 @@ index 000000000..8ae14e0c6
 +  const char* source = Source();
 +  ID3DBlob* code = nullptr;
 +  ID3DBlob* errors = nullptr;
-+  HRESULT hr = compile(source, std::strlen(source), "lp2_readback.hlsl",
++  HRESULT hr = compile(source, std::strlen(source), "el_readback.hlsl",
 +                       nullptr, nullptr, "main", "cs_5_1",
 +                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
 +  if (errors) {
@@ -7896,22 +7896,22 @@ index 000000000..8ae14e0c6
 +  return result;
 +}
 +
-+}  // namespace lp2_readback
++}  // namespace el_readback
 +}  // namespace d3d12
 +}  // namespace gpu
 +}  // namespace xe
 +
 +#endif  // XENIA_GPU_D3D12_WET_READBACK_H_
-diff --git a/src/xenia/gpu/d3d12/lp2_smaa.h b/src/xenia/gpu/d3d12/lp2_smaa.h
+diff --git a/src/xenia/gpu/d3d12/el_smaa.h b/src/xenia/gpu/d3d12/el_smaa.h
 new file mode 100644
 index 000000000..9eec32506
 --- /dev/null
-+++ b/src/xenia/gpu/d3d12/lp2_smaa.h
++++ b/src/xenia/gpu/d3d12/el_smaa.h
 @@ -0,0 +1,742 @@
 +// WET: SMAA 1x for Xenia's D3D12 output (antialiasing = 3). The HLSL below is
 +// SMAA.hlsl from https://github.com/iryoku/smaa (comments removed) between a
 +// prelude and three compute entry points; it's compiled at startup with
-+// D3DCompiler_47.dll like the NIS shader. Lookup textures: lp2_smaa_tex.h.
++// D3DCompiler_47.dll like the NIS shader. Lookup textures: el_smaa_tex.h.
 +//
 +// SMAA licence:
 +//
@@ -7958,7 +7958,7 @@ index 000000000..9eec32506
 +namespace xe {
 +namespace gpu {
 +namespace d3d12 {
-+namespace lp2_smaa {
++namespace el_smaa {
 +
 +inline const std::string& Source() {
 +  static const char* const kPieces[] = {
@@ -8623,7 +8623,7 @@ index 000000000..9eec32506
 +  const std::string& source = Source();
 +  ID3DBlob* code = nullptr;
 +  ID3DBlob* errors = nullptr;
-+  HRESULT hr = compile(source.data(), source.size(), "lp2_smaa.hlsl", nullptr,
++  HRESULT hr = compile(source.data(), source.size(), "el_smaa.hlsl", nullptr,
 +                       nullptr, entry, "cs_5_1",
 +                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
 +  if (errors) {
@@ -8644,20 +8644,20 @@ index 000000000..9eec32506
 +  return result;
 +}
 +
-+}  // namespace lp2_smaa
++}  // namespace el_smaa
 +}  // namespace d3d12
 +}  // namespace gpu
 +}  // namespace xe
 +
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_H_
-diff --git a/src/xenia/gpu/d3d12/lp2_smaa_tex.h b/src/xenia/gpu/d3d12/lp2_smaa_tex.h
+diff --git a/src/xenia/gpu/d3d12/el_smaa_tex.h b/src/xenia/gpu/d3d12/el_smaa_tex.h
 new file mode 100644
 index 000000000..f726e959b
 --- /dev/null
-+++ b/src/xenia/gpu/d3d12/lp2_smaa_tex.h
++++ b/src/xenia/gpu/d3d12/el_smaa_tex.h
 @@ -0,0 +1,15074 @@
 +// WET: SMAA lookup textures (AreaTex.h and SearchTex.h from
-+// https://github.com/iryoku/smaa, MIT licence; see lp2_smaa.h).
++// https://github.com/iryoku/smaa, MIT licence; see el_smaa.h).
 +/**
 + * Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)
 + * Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com)
@@ -8693,7 +8693,7 @@ index 000000000..f726e959b
 +namespace xe {
 +namespace gpu {
 +namespace d3d12 {
-+namespace lp2_smaa {
++namespace el_smaa {
 +
 +constexpr unsigned kAreaTexWidth = 160, kAreaTexHeight = 560;  // R8G8
 +constexpr unsigned kSearchTexWidth = 64, kSearchTexHeight = 16;  // R8
@@ -23724,7 +23724,7 @@ index 000000000..f726e959b
 +    0x00, 0x00, 0x00, 0x00,
 +};
 +
-+}  // namespace lp2_smaa
++}  // namespace el_smaa
 +}  // namespace d3d12
 +}  // namespace gpu
 +}  // namespace xe
@@ -23747,7 +23747,7 @@ index a81b19675..058ac0922 100644
  #include "xenia/gpu/d3d12/d3d12_command_processor.h"
  #include "xenia/gpu/d3d12/d3d12_render_target_cache.h"
 +#if XE_WET_RUNTIME
-+#include "xenia/gpu/d3d12/lp2_depth24.h"
++#include "xenia/gpu/d3d12/el_depth24.h"
 +#endif
  #include "xenia/gpu/draw_util.h"
  #include "xenia/gpu/dxbc.h"
@@ -23756,7 +23756,7 @@ index a81b19675..058ac0922 100644
      uint32_t magic_api;
      uint32_t version_swapped;
    } pipeline_storage_file_header;
-+  // LP2: "a+" leaves the read position where the C runtime likes (Wine's at
++  // EL: "a+" leaves the read position where the C runtime likes (Wine's at
 +  // the end), and a header that can't be read discards the whole cache: start
 +  // reading at the beginning explicitly.
 +  xe::filesystem::Seek(pipeline_storage_file_, 0, SEEK_SET);
@@ -23767,7 +23767,7 @@ index a81b19675..058ac0922 100644
    } shader_storage_file_header;
    // 'XESH'.
    const uint32_t shader_storage_magic = 0x48534558;
-+  // LP2: "a+" leaves the read position where the C runtime likes (Wine's at
++  // EL: "a+" leaves the read position where the C runtime likes (Wine's at
 +  // the end), and a header that can't be read discards the whole cache: start
 +  // reading at the beginning explicitly.
 +  xe::filesystem::Seek(shader_storage_file_, 0, SEEK_SET);
@@ -23786,13 +23786,13 @@ index a81b19675..058ac0922 100644
 +    // half a minute when the driver's own cache is cold (new driver, first
 +    // start of a new build).
 +    if (!creation_threads_.empty() &&
-+        lp2_async_pipelines.load(std::memory_order_relaxed) &&
-+        !lp2_preload_pipelines.load(std::memory_order_relaxed)) {
++        el_async_pipelines.load(std::memory_order_relaxed) &&
++        !el_preload_pipelines.load(std::memory_order_relaxed)) {
 +      std::lock_guard<std::mutex> lock(creation_request_lock_);
 +      if (!creation_queue_.empty() || creation_threads_busy_) {
 +        // The last creation thread to finish logs it.
-+        lp2_background_pipelines_ = pipelines_created;
-+        lp2_background_start_ = std::chrono::steady_clock::now();
++        el_background_pipelines_ = pipelines_created;
++        el_background_start_ = std::chrono::steady_clock::now();
 +      } else {
 +        XELOGW(
 +            "DS: shader cache: {} pipelines ready by the time the cache was "
@@ -23809,9 +23809,9 @@ index a81b19675..058ac0922 100644
  }
  
 +#if XE_WET_RUNTIME
-+std::atomic<bool> lp2_async_pipelines{false};
-+std::atomic<bool> lp2_preload_pipelines{false};
-+std::atomic<uint64_t> lp2_skipped_draws{0};
++std::atomic<bool> el_async_pipelines{false};
++std::atomic<bool> el_preload_pipelines{false};
++std::atomic<uint64_t> el_skipped_draws{0};
 +#endif
 +
  void PipelineCache::EndSubmission() {
@@ -23825,7 +23825,7 @@ index a81b19675..058ac0922 100644
 +  // Asynchronous: leave the queued pipelines to the creation threads; the
 +  // deferred command list skips draws whose pipeline isn't created yet.
 +  if (!creation_threads_.empty() &&
-+      lp2_async_pipelines.load(std::memory_order_relaxed)) {
++      el_async_pipelines.load(std::memory_order_relaxed)) {
 +    return;
 +  }
 +#endif
@@ -23890,7 +23890,7 @@ index a81b19675..058ac0922 100644
 +      // scale, so with scaling a line covers only a part of each guest pixel.
 +      // Expand it into a quad as thick as on the console: vertically for a
 +      // mostly horizontal line, horizontally for a mostly vertical one (as
-+      // non-antialiased lines are rasterized). Lost Planet 2 draws the 256x1
++      // non-antialiased lines are rasterized). Eat Lead draws the 256x1
 +      // color curve of its final pass as three lines: at 3x3 the line was in
 +      // the middle host row, the top one was sampled, and the picture was white.
 +      dxbc::Src width_src(dxbc::Src::CB(
@@ -23986,18 +23986,18 @@ index a81b19675..058ac0922 100644
        }
 +#if XE_WET_RUNTIME
 +      // WET: shaders that take only SV_Position, which link with the vertex
-+      // shaders of draws without a pixel shader (see lp2_depth24.h).
++      // shaders of draws without a pixel shader (see el_depth24.h).
 +      {
-+        static const std::vector<uint8_t> lp2_round_ps =
-+            lp2_depth24::Compile(true);
-+        static const std::vector<uint8_t> lp2_truncate_ps =
-+            lp2_depth24::Compile(false);
-+        const std::vector<uint8_t>& lp2_ps =
-+            render_target_cache_.depth_float24_round() ? lp2_round_ps
-+                                                       : lp2_truncate_ps;
-+        if (!lp2_ps.empty()) {
-+          state_desc.PS.pShaderBytecode = lp2_ps.data();
-+          state_desc.PS.BytecodeLength = lp2_ps.size();
++        static const std::vector<uint8_t> el_round_ps =
++            el_depth24::Compile(true);
++        static const std::vector<uint8_t> el_truncate_ps =
++            el_depth24::Compile(false);
++        const std::vector<uint8_t>& el_ps =
++            render_target_cache_.depth_float24_round() ? el_round_ps
++                                                       : el_truncate_ps;
++        if (!el_ps.empty()) {
++          state_desc.PS.pShaderBytecode = el_ps.data();
++          state_desc.PS.BytecodeLength = el_ps.size();
 +        }
 +      }
 +#endif
@@ -24009,23 +24009,23 @@ index a81b19675..058ac0922 100644
        float(std::max(render_target_cache_.draw_resolution_scale_x(),
                       render_target_cache_.draw_resolution_scale_y()));
 +#if XE_WET_RUNTIME
-+  // WET diagnostics: LP2_DEPTH_BIAS_SCALE / LP2_SLOPE_BIAS_SCALE multiply the
++  // WET diagnostics: EL_DEPTH_BIAS_SCALE / EL_SLOPE_BIAS_SCALE multiply the
 +  // constant / slope-scaled polygon offset (Fracture: self-shadowing
 +  // flicker on necks and waists - is the guest's offset converted too small?).
 +  {
-+    static const float lp2_bias_scale = [] {
-+      const char* v = std::getenv("LP2_DEPTH_BIAS_SCALE");
++    static const float el_bias_scale = [] {
++      const char* v = std::getenv("EL_DEPTH_BIAS_SCALE");
 +      return v ? float(std::atof(v)) : 1.0f;
 +    }();
-+    static const float lp2_slope_scale = [] {
-+      const char* v = std::getenv("LP2_SLOPE_BIAS_SCALE");
++    static const float el_slope_scale = [] {
++      const char* v = std::getenv("EL_SLOPE_BIAS_SCALE");
 +      return v ? float(std::atof(v)) : 1.0f;
 +    }();
-+    if (lp2_bias_scale != 1.0f) {
++    if (el_bias_scale != 1.0f) {
 +      state_desc.RasterizerState.DepthBias =
-+          INT(float(state_desc.RasterizerState.DepthBias) * lp2_bias_scale);
++          INT(float(state_desc.RasterizerState.DepthBias) * el_bias_scale);
 +    }
-+    state_desc.RasterizerState.SlopeScaledDepthBias *= lp2_slope_scale;
++    state_desc.RasterizerState.SlopeScaledDepthBias *= el_slope_scale;
 +  }
 +#endif
    state_desc.RasterizerState.DepthClipEnable =
@@ -24036,16 +24036,16 @@ index a81b19675..058ac0922 100644
        std::lock_guard<std::mutex> lock(creation_request_lock_);
        --creation_threads_busy_;
 +#if XE_WET_RUNTIME
-+      if (lp2_background_pipelines_ && creation_queue_.empty() &&
++      if (el_background_pipelines_ && creation_queue_.empty() &&
 +          !creation_threads_busy_) {
 +        XELOGW(
 +            "DS: shader cache: {} pipelines ready {:.1f} s after starting "
 +            "(built in the background)",
-+            lp2_background_pipelines_,
++            el_background_pipelines_,
 +            std::chrono::duration<double>(std::chrono::steady_clock::now() -
-+                                          lp2_background_start_)
++                                          el_background_start_)
 +                .count());
-+        lp2_background_pipelines_ = 0;
++        el_background_pipelines_ = 0;
 +      }
 +#endif
      }
@@ -24072,11 +24072,11 @@ index d1ede5ffa..d26c11338 100644
 +// WET: don't wait for pipelines still being created when a submission ends -
 +// draws that need them are skipped until they're ready (a frame or two)
 +// instead of the frame stalling. Counts the skipped draws.
-+extern std::atomic<bool> lp2_async_pipelines;
++extern std::atomic<bool> el_async_pipelines;
 +// Build all stored pipelines before the first frame even when asynchronous
 +// (wet.ini shader_preload); otherwise they're built in the background.
-+extern std::atomic<bool> lp2_preload_pipelines;
-+extern std::atomic<uint64_t> lp2_skipped_draws;
++extern std::atomic<bool> el_preload_pipelines;
++extern std::atomic<uint64_t> el_skipped_draws;
 +#endif
 +
  class PipelineCache {
@@ -24145,8 +24145,8 @@ index d1ede5ffa..d26c11338 100644
 +#if XE_WET_RUNTIME
 +  // Stored pipelines still being built in the background (see
 +  // InitializeShaderStorage), guarded by creation_request_lock_.
-+  size_t lp2_background_pipelines_ = 0;
-+  std::chrono::steady_clock::time_point lp2_background_start_;
++  size_t el_background_pipelines_ = 0;
++  std::chrono::steady_clock::time_point el_background_start_;
 +#endif
    void CreationThread(size_t thread_index);
    void CreateQueuedPipelinesOnProcessorThread();
@@ -24170,12 +24170,12 @@ index 96b7759e6..f6b7f3730 100644
 +      // left half's last column read the right half's first (not yet drawn),
 +      // a dark line down the middle at 1440p / 4K. Unchanged without scaling.
 +      // Not below 0: the sign bits carry flags.
-+      float lp2_inv_x = 1.0f / draw_resolution_scale_x_;
-+      float lp2_inv_y = 1.0f / draw_resolution_scale_y_;
++      float el_inv_x = 1.0f / draw_resolution_scale_x_;
++      float el_inv_y = 1.0f / draw_resolution_scale_y_;
 +      a_.OpMAd(dxbc::Dest::R(param_gen_temp, resolution_scaled_axes),
 +               dxbc::Src::R(param_gen_temp),
-+               dxbc::Src::LF(lp2_inv_x, lp2_inv_y, 1.0f, 1.0f),
-+               dxbc::Src::LF(0.5f * lp2_inv_x - 0.5f, 0.5f * lp2_inv_y - 0.5f,
++               dxbc::Src::LF(el_inv_x, el_inv_y, 1.0f, 1.0f),
++               dxbc::Src::LF(0.5f * el_inv_x - 0.5f, 0.5f * el_inv_y - 0.5f,
 +                             0.0f, 0.0f));
 +      a_.OpMax(dxbc::Dest::R(param_gen_temp, resolution_scaled_axes),
 +               dxbc::Src::R(param_gen_temp), dxbc::Src::LF(0.0f));
@@ -24284,26 +24284,26 @@ index aa96166ef..c461feeaa 100644
  namespace gpu {
  
 +#if XE_WET_RUNTIME
-+std::atomic<uint32_t> lp2_vsync_hz{60};
-+std::atomic<int64_t> lp2_vsync_period_ns{0};
-+std::atomic<bool> lp2_adaptive_vblank{false};
-+std::atomic<uint32_t> lp2_early_vblanks{0};
-+std::atomic<uint64_t> lp2_gpu_time_us[8] = {};
-+std::atomic<uint64_t> lp2_gpu_frames{0};
-+std::atomic<uint32_t> lp2_flip_interval_ms[64] = {};
-+std::atomic<uint32_t> lp2_swap_interval_ms[64] = {};
++std::atomic<uint32_t> el_vsync_hz{60};
++std::atomic<int64_t> el_vsync_period_ns{0};
++std::atomic<bool> el_adaptive_vblank{false};
++std::atomic<uint32_t> el_early_vblanks{0};
++std::atomic<uint64_t> el_gpu_time_us[8] = {};
++std::atomic<uint64_t> el_gpu_frames{0};
++std::atomic<uint32_t> el_flip_interval_ms[64] = {};
++std::atomic<uint32_t> el_swap_interval_ms[64] = {};
 +namespace {
-+std::mutex lp2_vblank_mutex;
-+std::condition_variable lp2_vblank_cv;
-+bool lp2_vblank_request = false;
++std::mutex el_vblank_mutex;
++std::condition_variable el_vblank_cv;
++bool el_vblank_request = false;
 +#if XE_PLATFORM_WIN32
 +// The vsync worker sleeps on a high-resolution timer (and this event for an
 +// early vblank) instead of spinning through the last 2 ms of every interval,
 +// which kept most of a CPU core busy at high frame rates.
-+HANDLE lp2_vblank_event = nullptr;
-+HANDLE lp2_vblank_timer = nullptr;
++HANDLE el_vblank_event = nullptr;
++HANDLE el_vblank_timer = nullptr;
 +#endif
-+std::atomic<int64_t> lp2_last_flip_ns{0};
++std::atomic<int64_t> el_last_flip_ns{0};
 +int64_t FrNowNs() {
 +  return std::chrono::duration_cast<std::chrono::nanoseconds>(
 +             std::chrono::steady_clock::now().time_since_epoch())
@@ -24317,7 +24317,7 @@ index aa96166ef..c461feeaa 100644
 +  int64_t last = last_swap_ns.exchange(now);
 +  if (last) {
 +    int64_t ms = (now - last + 500000) / 1000000;
-+    lp2_swap_interval_ms[std::min<int64_t>(ms, 63)].fetch_add(
++    el_swap_interval_ms[std::min<int64_t>(ms, 63)].fetch_add(
 +        1, std::memory_order_relaxed);
 +  }
 +}
@@ -24325,27 +24325,27 @@ index aa96166ef..c461feeaa 100644
 +void FrCpFlipWait(bool done) {
 +  int64_t now = FrNowNs();
 +  if (done) {
-+    int64_t last = lp2_last_flip_ns.exchange(now);
++    int64_t last = el_last_flip_ns.exchange(now);
 +    if (last) {
 +      int64_t ms = (now - last + 500000) / 1000000;
-+      lp2_flip_interval_ms[std::min<int64_t>(ms, 63)].fetch_add(
++      el_flip_interval_ms[std::min<int64_t>(ms, 63)].fetch_add(
 +          1, std::memory_order_relaxed);
 +    }
 +    return;
 +  }
-+  if (!lp2_adaptive_vblank.load(std::memory_order_relaxed)) {
++  if (!el_adaptive_vblank.load(std::memory_order_relaxed)) {
 +    return;
 +  }
 +  // Late: a whole vblank interval has passed since the last flip, so on a
 +  // real display this frame would go out at once (adaptive vsync).
-+  int64_t period = 1000000000ll / std::max<uint32_t>(lp2_vsync_hz.load(), 1);
-+  if (now - lp2_last_flip_ns.load() >= period - period / 32) {
-+    std::lock_guard<std::mutex> lock(lp2_vblank_mutex);
-+    lp2_vblank_request = true;
-+    lp2_vblank_cv.notify_one();
++  int64_t period = 1000000000ll / std::max<uint32_t>(el_vsync_hz.load(), 1);
++  if (now - el_last_flip_ns.load() >= period - period / 32) {
++    std::lock_guard<std::mutex> lock(el_vblank_mutex);
++    el_vblank_request = true;
++    el_vblank_cv.notify_one();
 +#if XE_PLATFORM_WIN32
-+    if (lp2_vblank_event) {
-+      SetEvent(lp2_vblank_event);
++    if (el_vblank_event) {
++      SetEvent(el_vblank_event);
 +    }
 +#endif
 +  }
@@ -24360,12 +24360,12 @@ index aa96166ef..c461feeaa 100644
    vsync_worker_thread_ = kernel::object_ref<kernel::XHostThread>(
        new kernel::XHostThread(kernel_state_, 128 * 1024, 0, [this]() {
 +#if XE_WET_RUNTIME
-+        // WET: vblanks at lp2_vsync_hz (60 normally; the high frame rate modes
++        // WET: vblanks at el_vsync_hz (60 normally; the high frame rate modes
 +        // raise it), timed in microseconds rather than whole milliseconds.
 +        auto next = std::chrono::steady_clock::now();
 +        while (vsync_worker_running_) {
-+          uint32_t hz = std::max<uint32_t>(lp2_vsync_hz.load(), 1);
-+          int64_t period_ns = lp2_vsync_period_ns.load(std::memory_order_relaxed);
++          uint32_t hz = std::max<uint32_t>(el_vsync_hz.load(), 1);
++          int64_t period_ns = el_vsync_period_ns.load(std::memory_order_relaxed);
 +          next += std::chrono::nanoseconds(period_ns > 0 ? period_ns
 +                                                         : 1000000000ll / hz);
 +          auto now = std::chrono::steady_clock::now();
@@ -24374,9 +24374,9 @@ index aa96166ef..c461feeaa 100644
 +          }
 +          bool early = false;
 +#if XE_PLATFORM_WIN32
-+          if (!lp2_vblank_event) {
-+            lp2_vblank_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-+            lp2_vblank_timer = CreateWaitableTimerExW(
++          if (!el_vblank_event) {
++            el_vblank_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++            el_vblank_timer = CreateWaitableTimerExW(
 +                nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
 +                TIMER_ALL_ACCESS);
 +          }
@@ -24384,7 +24384,7 @@ index aa96166ef..c461feeaa 100644
 +          while ((now = std::chrono::steady_clock::now()) < next) {
 +            auto remaining = next - now;
 +#if XE_PLATFORM_WIN32
-+            if (lp2_vblank_timer && lp2_vblank_event &&
++            if (el_vblank_timer && el_vblank_event &&
 +                remaining > std::chrono::microseconds(300)) {
 +              // Sleep until 200 us before the vblank (the timer is accurate
 +              // to well under that), or an early vblank request.
@@ -24394,9 +24394,9 @@ index aa96166ef..c461feeaa 100644
 +                         remaining - std::chrono::microseconds(200))
 +                             .count() /
 +                         100);
-+              if (SetWaitableTimer(lp2_vblank_timer, &due, 0, nullptr, nullptr,
++              if (SetWaitableTimer(el_vblank_timer, &due, 0, nullptr, nullptr,
 +                                   FALSE)) {
-+                HANDLE handles[] = {lp2_vblank_timer, lp2_vblank_event};
++                HANDLE handles[] = {el_vblank_timer, el_vblank_event};
 +                WaitForMultipleObjects(2, handles, FALSE, 100);
 +              } else {
 +                xe::threading::MaybeYield();
@@ -24404,16 +24404,16 @@ index aa96166ef..c461feeaa 100644
 +            } else
 +#endif
 +            if (remaining > std::chrono::milliseconds(2)) {
-+              std::unique_lock<std::mutex> lock(lp2_vblank_mutex);
-+              lp2_vblank_cv.wait_for(lock, std::chrono::milliseconds(1),
-+                                     [] { return lp2_vblank_request; });
++              std::unique_lock<std::mutex> lock(el_vblank_mutex);
++              el_vblank_cv.wait_for(lock, std::chrono::milliseconds(1),
++                                     [] { return el_vblank_request; });
 +            } else {
 +              xe::threading::MaybeYield();
 +            }
 +            {
-+              std::lock_guard<std::mutex> lock(lp2_vblank_mutex);
-+              if (lp2_vblank_request) {
-+                lp2_vblank_request = false;
++              std::lock_guard<std::mutex> lock(el_vblank_mutex);
++              if (el_vblank_request) {
++                el_vblank_request = false;
 +                early = true;
 +              }
 +            }
@@ -24424,7 +24424,7 @@ index aa96166ef..c461feeaa 100644
 +          if (early) {
 +            // Re-phase: the next vblank a whole interval after this one.
 +            next = std::chrono::steady_clock::now();
-+            lp2_early_vblanks.fetch_add(1, std::memory_order_relaxed);
++            el_early_vblanks.fetch_add(1, std::memory_order_relaxed);
 +          }
 +          MarkVblank();
 +        }
@@ -24443,29 +24443,29 @@ index 8994b20bc..dcb765345 100644
  
 +#if XE_WET_RUNTIME
 +// WET: guest vblank rate in Hz (set by the runtime's frame rate option).
-+extern std::atomic<uint32_t> lp2_vsync_hz;
-+// The same as a period in nanoseconds (0: 1 s / lp2_vsync_hz), so frame pacing
++extern std::atomic<uint32_t> el_vsync_hz;
++// The same as a period in nanoseconds (0: 1 s / el_vsync_hz), so frame pacing
 +// can run the vblank at a fractional rate locked to the display.
-+extern std::atomic<int64_t> lp2_vsync_period_ns;
++extern std::atomic<int64_t> el_vsync_period_ns;
 +// Adaptive vblank (WET): a frame that missed its vblank is released at once
 +// instead of waiting for the next one (which halved 60 FPS to 30 on slower
 +// PCs). The command processor reports its post-swap waits.
-+extern std::atomic<bool> lp2_adaptive_vblank;
-+extern std::atomic<uint32_t> lp2_early_vblanks;  // released early so far
++extern std::atomic<bool> el_adaptive_vblank;
++extern std::atomic<uint32_t> el_early_vblanks;  // released early so far
 +// GPU time of measured frames, in microseconds per kind of work (draws, render
 +// target copies, resolves, texture loads, uploads, swap / post-processing, idle
 +// between submissions, then resolves' render target reads), and how many
 +// frames that covers (Direct3D 12 only).
-+extern std::atomic<uint64_t> lp2_gpu_time_us[8];
-+extern std::atomic<uint64_t> lp2_gpu_frames;
++extern std::atomic<uint64_t> el_gpu_time_us[8];
++extern std::atomic<uint64_t> el_gpu_frames;
 +void FrCpFlipWait(bool done);
 +// Frame pacing: the time between the command processor's flips (when each
 +// frame is handed to the screen), in 1 ms bins (the last bin is 63 ms and
 +// longer), counted since the start.
-+extern std::atomic<uint32_t> lp2_flip_interval_ms[64];
++extern std::atomic<uint32_t> el_flip_interval_ms[64];
 +// The same for the swaps themselves (each new frame given to the host's
 +// presentation, IssueSwap).
-+extern std::atomic<uint32_t> lp2_swap_interval_ms[64];
++extern std::atomic<uint32_t> el_swap_interval_ms[64];
 +void FrNoteSwap();
 +#endif
 +
@@ -24489,16 +24489,16 @@ index 5c070f14e..f8c315022 100644
  namespace xe {
  namespace gpu {
 +#if XE_WET_RUNTIME
-+bool lp2_rt_no_edram_wrap = false;
++bool el_rt_no_edram_wrap = false;
 +#endif
 +
 +
 +#if XE_WET_RUNTIME
-+std::atomic<uint64_t> lp2_rt_copies_skipped{0};
-+std::atomic<uint64_t> lp2_rt_tiles_skipped{0};
++std::atomic<uint64_t> el_rt_copies_skipped{0};
++std::atomic<uint64_t> el_rt_tiles_skipped{0};
 +// Skipping copies back to a render target that still has the same contents
-+// (see ChangeOwnership). Set by the runtime; LP2_NO_RT_COPY_SKIP=1 turns it off.
-+bool lp2_rt_copy_skip = true;
++// (see ChangeOwnership). Set by the runtime; EL_NO_RT_COPY_SKIP=1 turns it off.
++bool el_rt_copy_skip = true;
 +#endif
  
  void RenderTargetCache::GetPSIColorFormatInfo(
@@ -24556,7 +24556,7 @@ index 5c070f14e..f8c315022 100644
              rt_base);
    }
 +#if XE_WET_RUNTIME
-+  if (lp2_rt_no_edram_wrap) {
++  if (el_rt_no_edram_wrap) {
 +    // From FNC Reborn (another Fracture port): clamp the claimed ranges to
 +    // the end of the EDRAM. The height estimate is often the maximum, and
 +    // wrapping onto tile 0 took ownership away from render targets living
@@ -24642,24 +24642,24 @@ index 5c070f14e..f8c315022 100644
          it->second.end_tiles = extent_end;
        }
 +#if XE_WET_RUNTIME
-+      RenderTargetKey lp2_clean_copy_of;
-+      bool lp2_skip = false;
-+      static const bool lp2_no_skip_env = std::getenv("LP2_NO_RT_COPY_SKIP");
-+      if (lp2_rt_copy_skip && !lp2_no_skip_env && transfers_append_out) {
++      RenderTargetKey el_clean_copy_of;
++      bool el_skip = false;
++      static const bool el_no_skip_env = std::getenv("EL_NO_RT_COPY_SKIP");
++      if (el_rt_copy_skip && !el_no_skip_env && transfers_append_out) {
 +        RenderTargetKey current_owner = it->second.render_target;
 +        if (!current_owner.IsEmpty() && current_owner != dest &&
 +            it->second.clean_copy_of == dest &&
 +            render_targets_.find(dest) != render_targets_.end()) {
 +          // dest still has what the current owner has here.
-+          lp2_skip = true;
-+          lp2_clean_copy_of = current_owner;
-+          lp2_rt_copies_skipped.fetch_add(1, std::memory_order_relaxed);
-+          lp2_rt_tiles_skipped.fetch_add(
++          el_skip = true;
++          el_clean_copy_of = current_owner;
++          el_rt_copies_skipped.fetch_add(1, std::memory_order_relaxed);
++          el_rt_tiles_skipped.fetch_add(
 +              std::min(it->second.end_tiles, extent_end) - it->first,
 +              std::memory_order_relaxed);
 +        }
 +      }
-+      if (transfers_append_out && !lp2_skip) {
++      if (transfers_append_out && !el_skip) {
 +#else
        if (transfers_append_out) {
 +#endif
@@ -24672,7 +24672,7 @@ index 5c070f14e..f8c315022 100644
                transfers_append_out->back().end_tiles = transfer_end_tiles;
 +#if XE_WET_RUNTIME
 +              if (!resolve_clear_cutout) {
-+                lp2_clean_copy_of = transfer_source;
++                el_clean_copy_of = transfer_source;
 +              }
 +#endif
              } else {
@@ -24684,7 +24684,7 @@ index 5c070f14e..f8c315022 100644
                            : nullptr);
 +#if XE_WET_RUNTIME
 +                  if (!resolve_clear_cutout) {
-+                    lp2_clean_copy_of = transfer_source;
++                    el_clean_copy_of = transfer_source;
 +                  }
 +#endif
                  }
@@ -24699,7 +24699,7 @@ index 5c070f14e..f8c315022 100644
 +      // source (only with a whole-range copy: a resolve clear cutout means
 +      // part of it is cleared instead).
 +      it->second.clean_copy_of =
-+          dest_writes ? RenderTargetKey() : lp2_clean_copy_of;
++          dest_writes ? RenderTargetKey() : el_clean_copy_of;
 +#endif
        it->second.render_target = dest;
        if (host_depth_encoding_different) {
@@ -24722,16 +24722,16 @@ index 6adf4f364..a276a5422 100644
  namespace gpu {
 +#if XE_WET_RUNTIME
 +// Clamp render targets' EDRAM ranges to the end instead of wrapping (FNC).
-+extern bool lp2_rt_no_edram_wrap;
++extern bool el_rt_no_edram_wrap;
 +#endif
 +
 +
 +#if XE_WET_RUNTIME
 +// WET: render target copies skipped because the destination still had the same
 +// contents (count, EDRAM tiles).
-+extern std::atomic<uint64_t> lp2_rt_copies_skipped;
-+extern std::atomic<uint64_t> lp2_rt_tiles_skipped;
-+extern bool lp2_rt_copy_skip;
++extern std::atomic<uint64_t> el_rt_copies_skipped;
++extern std::atomic<uint64_t> el_rt_tiles_skipped;
++extern bool el_rt_copy_skip;
 +bool FrStencilWrites(const RegisterFile& regs,
 +                      reg::RB_DEPTHCONTROL depth_control);
 +#endif
@@ -24819,8 +24819,8 @@ index 23249236c..141472c24 100644
  // system page size granularity.
  class SharedMemory {
   public:
-+  // LP2: guest memory, for reading textures on the CPU.
-+  Memory& lp2_memory() const { return memory_; }
++  // EL: guest memory, for reading textures on the CPU.
++  Memory& el_memory() const { return memory_; }
    static constexpr uint32_t kBufferSizeLog2 = 29;
    static constexpr uint32_t kBufferSize = 1 << kBufferSizeLog2;
  
@@ -24892,13 +24892,13 @@ index 46820e2bb..bd6e796f9 100644
  namespace gpu {
  
 +#if XE_WET_RUNTIME
-+extern void (*lp2_log_hook)(const char* text);
-+extern std::atomic<bool> lp2_texture_hd_refresh;
++extern void (*el_log_hook)(const char* text);
++extern std::atomic<bool> el_texture_hd_refresh;
 +#endif
 +
 +#if XE_WET_RUNTIME
-+std::atomic<uint32_t> lp2_front_buffer_first[2], lp2_front_buffer_last[2];
-+std::atomic<int> lp2_trace_resolves{0};
++std::atomic<uint32_t> el_front_buffer_first[2], el_front_buffer_last[2];
++std::atomic<int> el_trace_resolves{0};
 +#endif
 +
  const TextureCache::LoadShaderInfo
@@ -24911,14 +24911,14 @@ index 46820e2bb..bd6e796f9 100644
 +#if XE_WET_RUNTIME
 +  // WET diagnostics: resolves into the front buffers (first ones).
 +  for (uint32_t fb = 0; fb < 2; ++fb) {
-+    uint32_t fb_first = lp2_front_buffer_first[fb].load(std::memory_order_relaxed);
-+    uint32_t fb_last = lp2_front_buffer_last[fb].load(std::memory_order_relaxed);
++    uint32_t fb_first = el_front_buffer_first[fb].load(std::memory_order_relaxed);
++    uint32_t fb_last = el_front_buffer_last[fb].load(std::memory_order_relaxed);
 +    if (fb_last && start_unscaled <= fb_last &&
 +        start_unscaled + length_unscaled - 1 >= fb_first) {
 +      static uint32_t logged = 0;
-+      if (++logged <= 12 || lp2_trace_resolves.load() > 0) {
++      if (++logged <= 12 || el_trace_resolves.load() > 0) {
 +        if (logged > 12) {
-+          lp2_trace_resolves.fetch_sub(1);
++          el_trace_resolves.fetch_sub(1);
 +        }
 +        XELOGW("DS: resolve into front buffer {:08X}: {:08X} + {:X}{}",
 +               fb_first, start_unscaled, length_unscaled,
@@ -24931,9 +24931,9 @@ index 46820e2bb..bd6e796f9 100644
  
    if (IsDrawResolutionScaled()) {
 +#if XE_WET_RUNTIME
-+    ++lp2_resolve_seq_;
-+    lp2_resolve_log_[lp2_resolve_seq_ % kWetResolveLogSize] = {
-+        lp2_resolve_seq_, start_unscaled, start_unscaled + length_unscaled};
++    ++el_resolve_seq_;
++    el_resolve_log_[el_resolve_seq_ % kWetResolveLogSize] = {
++        el_resolve_seq_, start_unscaled, start_unscaled + length_unscaled};
 +#endif
      uint32_t page_first = start_unscaled >> 12;
      uint32_t page_last = (start_unscaled + length_unscaled - 1) >> 12;
@@ -24946,14 +24946,14 @@ index 46820e2bb..bd6e796f9 100644
 +bool TextureCache::FrResolvedSince(uint64_t since_seq, uint32_t base,
 +                                    uint32_t size, uint32_t& lo,
 +                                    uint32_t& hi) const {
-+  if (lp2_resolve_seq_ - since_seq > kWetResolveLogSize) {
++  if (el_resolve_seq_ - since_seq > kWetResolveLogSize) {
 +    return false;
 +  }
 +  uint32_t end = base + size;
 +  lo = UINT32_MAX;
 +  hi = 0;
-+  for (uint64_t seq = since_seq + 1; seq <= lp2_resolve_seq_; ++seq) {
-+    const FrResolveRange& range = lp2_resolve_log_[seq % kWetResolveLogSize];
++  for (uint64_t seq = since_seq + 1; seq <= el_resolve_seq_; ++seq) {
++    const FrResolveRange& range = el_resolve_log_[seq % kWetResolveLogSize];
 +    if (range.seq != seq || range.end <= base || range.start >= end) {
 +      continue;
 +    }
@@ -24971,11 +24971,11 @@ index 46820e2bb..bd6e796f9 100644
  void TextureCache::RequestTextures(uint32_t used_texture_mask) {
    const auto& regs = register_file();
  
-+  if (lp2_texture_hd_refresh.exchange(false)) {
++  if (el_texture_hd_refresh.exchange(false)) {
 +    auto global_lock = global_critical_region_.Acquire();
 +    for (auto& texture_pair : textures_) {
-+      if (texture_pair.second->lp2_hd_scale) {
-+        texture_pair.second->Lp2Outdate(global_lock);
++      if (texture_pair.second->el_hd_scale) {
++        texture_pair.second->ElOutdate(global_lock);
 +        texture_became_outdated_.store(true, std::memory_order_release);
 +      }
 +    }
@@ -24987,7 +24987,7 @@ index 46820e2bb..bd6e796f9 100644
    }
  }
  
-+void TextureCache::Texture::Lp2Outdate(
++void TextureCache::Texture::ElOutdate(
 +    [[maybe_unused]] const std::unique_lock<std::recursive_mutex>&
 +        global_lock) {
 +  if (base_watch_handle_ != nullptr) {
@@ -25010,7 +25010,7 @@ index 46820e2bb..bd6e796f9 100644
 +      plain.scaled_resolve = 0;
 +      auto global_lock = global_critical_region_.Acquire();
 +      if (key.scaled_resolve) {
-+        std::vector<TextureKey>& keys = lp2_scaled_keys_[key.base_page];
++        std::vector<TextureKey>& keys = el_scaled_keys_[key.base_page];
 +        if (std::find(keys.begin(), keys.end(), plain) == keys.end()) {
 +          if (keys.size() >= 8) {
 +            keys.erase(keys.begin());
@@ -25018,12 +25018,12 @@ index 46820e2bb..bd6e796f9 100644
 +          keys.push_back(plain);
 +        }
 +      } else {
-+        auto it = lp2_scaled_keys_.find(key.base_page);
-+        if (it != lp2_scaled_keys_.end()) {
++        auto it = el_scaled_keys_.find(key.base_page);
++        if (it != el_scaled_keys_.end()) {
 +          if (std::find(it->second.begin(), it->second.end(), plain) !=
 +              it->second.end()) {
 +            key.scaled_resolve = 1;
-+            uint32_t n = ++lp2_scaled_fallbacks_;
++            uint32_t n = ++el_scaled_fallbacks_;
 +            if (n <= 10 || (n & (n - 1)) == 0) {
 +              XELOGW(
 +                  "DS: texture {:08X} ({}x{}) wasn't recognised as scaled; "
@@ -25035,7 +25035,7 @@ index 46820e2bb..bd6e796f9 100644
 +            // memory (diagnostics - a candidate for a black frame).
 +            static uint32_t others = 0;
 +            uint32_t n = ++others;
-+            if (lp2_log_hook && (n <= 30 || (n & (n - 1)) == 0)) {
++            if (el_log_hook && (n <= 30 || (n & (n - 1)) == 0)) {
 +              const TextureKey& seen = it->second.back();
 +              char text[240];
 +              std::snprintf(
@@ -25046,7 +25046,7 @@ index 46820e2bb..bd6e796f9 100644
 +                  uint32_t(key.format), uint32_t(key.pitch), seen.GetWidth(),
 +                  seen.GetHeight(), uint32_t(seen.format),
 +                  uint32_t(seen.pitch), n);
-+              lp2_log_hook(text);
++              el_log_hook(text);
 +            }
 +          }
 +        }
@@ -25129,8 +25129,8 @@ index 46820e2bb..bd6e796f9 100644
 +#if XE_WET_RUNTIME
 +  // WET diagnostics: who clears the scaled mark of a front buffer.
 +  for (uint32_t fb = 0; fb < 2; ++fb) {
-+    uint32_t fb_first = lp2_front_buffer_first[fb].load(std::memory_order_relaxed);
-+    uint32_t fb_last = lp2_front_buffer_last[fb].load(std::memory_order_relaxed);
++    uint32_t fb_first = el_front_buffer_first[fb].load(std::memory_order_relaxed);
++    uint32_t fb_last = el_front_buffer_last[fb].load(std::memory_order_relaxed);
 +    if (fb_last && address_first <= fb_last && address_last >= fb_first &&
 +        IsRangeScaledResolved(fb_first, fb_last - fb_first + 1)) {
 +      static uint32_t hits = 0;
@@ -25146,34 +25146,34 @@ index 46820e2bb..bd6e796f9 100644
 +#endif
 +#if XE_WET_RUNTIME
 +  // A real CPU write: these textures aren't scaled resolve targets any more.
-+  for (auto it = lp2_scaled_keys_.begin(); it != lp2_scaled_keys_.end();) {
++  for (auto it = el_scaled_keys_.begin(); it != el_scaled_keys_.end();) {
 +    if ((it->first << 12) < address_first &&
 +        (it->first << 12) + 4095 >= address_first) {
 +      // Starts inside the texture's first page: its scaled mark goes, but it
 +      // stays remembered as scaled (diagnostics: who writes there).
 +      static uint32_t partial = 0;
 +      uint32_t n = ++partial;
-+      if (lp2_log_hook && (n <= 20 || (n & (n - 1)) == 0)) {
++      if (el_log_hook && (n <= 20 || (n & (n - 1)) == 0)) {
 +        char text[200];
 +        std::snprintf(text, sizeof(text),
 +                      "GPU: a CPU write to %08X-%08X starts inside scaled "
 +                      "texture %08X's first page (#%u)",
 +                      address_first, address_last, it->first << 12, n);
-+        lp2_log_hook(text);
++        el_log_hook(text);
 +      }
 +    }
 +    if ((it->first << 12) >= address_first && (it->first << 12) <= address_last) {
-+      uint32_t n = ++lp2_scaled_key_drops_;
-+      if (lp2_log_hook && (n <= 20 || (n & (n - 1)) == 0)) {
++      uint32_t n = ++el_scaled_key_drops_;
++      if (el_log_hook && (n <= 20 || (n & (n - 1)) == 0)) {
 +        char text[200];
 +        std::snprintf(text, sizeof(text),
 +                      "GPU: the CPU wrote %08X-%08X: texture %08X (%ux%u) is "
 +                      "no longer a scaled resolve target (#%u)",
 +                      address_first, address_last, it->first << 12,
 +                      it->second.back().GetWidth(), it->second.back().GetHeight(), n);
-+        lp2_log_hook(text);
++        el_log_hook(text);
 +      }
-+      it = lp2_scaled_keys_.erase(it);
++      it = el_scaled_keys_.erase(it);
 +    } else {
 +      ++it;
 +    }
@@ -25200,9 +25200,9 @@ index c892eee32..b4493472a 100644
  // because textures are streamed this way anyway.
 +#if XE_WET_RUNTIME
 +// WET diagnostics: the last swap texture's guest range (D3D12 swap).
-+extern std::atomic<uint32_t> lp2_front_buffer_first[2], lp2_front_buffer_last[2];
++extern std::atomic<uint32_t> el_front_buffer_first[2], el_front_buffer_last[2];
 +// After a swap texture fallback, the next few resolves into front buffers are logged.
-+extern std::atomic<int> lp2_trace_resolves;
++extern std::atomic<int> el_trace_resolves;
 +#endif
 +
  class TextureCache {
@@ -25217,7 +25217,7 @@ index c892eee32..b4493472a 100644
 +  // texture whose base was only partly overwritten since it was last loaded
 +  // can reload just the affected rows (the game writes a 320x184 depth image
 +  // over the start of its 1280x720 one, which used to reload all of it).
-+  uint64_t FrResolveSequence() const { return lp2_resolve_seq_; }
++  uint64_t FrResolveSequence() const { return el_resolve_seq_; }
 +  // Byte range [lo, hi), relative to base, covering everything resolved into
 +  // [base, base + size) after since_seq. False if nothing was, or if the
 +  // record doesn't go back that far.
@@ -25245,10 +25245,10 @@ index c892eee32..b4493472a 100644
      void WatchCallback(
          const std::unique_lock<std::recursive_mutex>& global_lock, bool is_mip);
  
-+    // LP2: the host texture is an HD replacement, this many times larger.
-+    uint32_t lp2_hd_scale = 0;
++    // EL: the host texture is an HD replacement, this many times larger.
++    uint32_t el_hd_scale = 0;
 +    // Load the base level again though its memory hasn't changed.
-+    void Lp2Outdate(const std::unique_lock<std::recursive_mutex>& global_lock);
++    void ElOutdate(const std::unique_lock<std::recursive_mutex>& global_lock);
 +
      // For LRU caching - updates the last usage frame and moves the texture to
      // the end of the usage queue. Must be called any time the texture is
@@ -25260,8 +25260,8 @@ index c892eee32..b4493472a 100644
 +#if XE_WET_RUNTIME
 +    // Resolve sequence number when the base was last loaded (see
 +    // FrResolvedSince), and whether it has been loaded at all.
-+    uint64_t lp2_loaded_resolve_seq_ = 0;
-+    bool lp2_base_loaded_ = false;
++    uint64_t el_loaded_resolve_seq_ = 0;
++    bool el_base_loaded_ = false;
 +#endif
 +
     protected:
@@ -25278,8 +25278,8 @@ index c892eee32..b4493472a 100644
 +    uint32_t start, end;
 +  };
 +  static constexpr uint32_t kWetResolveLogSize = 256;
-+  FrResolveRange lp2_resolve_log_[kWetResolveLogSize] = {};
-+  uint64_t lp2_resolve_seq_ = 0;
++  FrResolveRange el_resolve_log_[kWetResolveLogSize] = {};
++  uint64_t el_resolve_seq_ = 0;
 +#endif
 +
   private:
@@ -25298,14 +25298,14 @@ index c892eee32..b4493472a 100644
 +  // (Several keys per page: the same memory is sampled in more than one way,
 +  // and remembering only the last one showed the others unscaled - a black
 +  // frame now and then.)
-+  std::unordered_map<uint32_t, std::vector<TextureKey>> lp2_scaled_keys_;
-+  uint32_t lp2_scaled_fallbacks_ = 0;
++  std::unordered_map<uint32_t, std::vector<TextureKey>> el_scaled_keys_;
++  uint32_t el_scaled_fallbacks_ = 0;
 +  // CPU writes that dropped a scaled key (above).
-+  uint32_t lp2_scaled_key_drops_ = 0;
++  uint32_t el_scaled_key_drops_ = 0;
 +
 + public:
-+  uint32_t FrScaledFallbacks() const { return lp2_scaled_fallbacks_; }
-+  uint32_t FrScaledKeyDrops() const { return lp2_scaled_key_drops_; }
++  uint32_t FrScaledFallbacks() const { return el_scaled_fallbacks_; }
++  uint32_t FrScaledKeyDrops() const { return el_scaled_key_drops_; }
 +
 + private:
 +#endif
@@ -25323,8 +25323,8 @@ index 7df306c12..1243ec8f6 100644
 -      frontbuffer_width_scaled, frontbuffer_height_scaled, 1280, 720,
 +      frontbuffer_width_scaled, frontbuffer_height_scaled,
 +#if XE_WET_RUNTIME
-+      lp2_display_aspect_x.load(std::memory_order_relaxed),
-+      lp2_display_aspect_y.load(std::memory_order_relaxed),
++      el_display_aspect_x.load(std::memory_order_relaxed),
++      el_display_aspect_y.load(std::memory_order_relaxed),
 +#else
 +      1280, 720,
 +#endif
@@ -25336,7 +25336,7 @@ index 7df306c12..1243ec8f6 100644
      if (memexport_ranges_.empty()) {
        // This draw has no effect.
 +#if XE_WET_RUNTIME
-+      if (lp2_draw_trace_frames > 0)
++      if (el_draw_trace_frames > 0)
 +        FrTraceSkip(*vertex_shader, "no rasterization", index_count);
 +#endif
        return true;
@@ -25347,7 +25347,7 @@ index 7df306c12..1243ec8f6 100644
      if (!primitive_processing_result.host_draw_vertex_count) {
        // Nothing to draw.
 +#if XE_WET_RUNTIME
-+      if (lp2_draw_trace_frames > 0)
++      if (el_draw_trace_frames > 0)
 +        FrTraceSkip(*vertex_shader, "no host vertices", index_count);
 +#endif
        return true;
@@ -25358,7 +25358,7 @@ index 7df306c12..1243ec8f6 100644
        normalized_depth_control, false, host_render_targets_used,
        pixel_shader && pixel_shader->writes_depth(), viewport_info);
 +#if XE_WET_RUNTIME
-+  if (float squeeze = FrHudSqueeze(pixel_shader, lp2_swap_count());
++  if (float squeeze = FrHudSqueeze(pixel_shader, el_swap_count());
 +      squeeze != 1.0f) {
 +    viewport_info.ndc_scale[0] *= squeeze;
 +    viewport_info.ndc_offset[0] *= squeeze;
@@ -25372,7 +25372,7 @@ index 7df306c12..1243ec8f6 100644
                                                    << (vfetch_index & 63);
    }
 +#if XE_WET_RUNTIME
-+  if (lp2_draw_trace_frames > 0)
++  if (el_draw_trace_frames > 0)
 +    FrTraceDraw(regs, *memory_, *vertex_shader, pixel_shader,
 +                 uint32_t(prim_type), index_count, index_buffer_info != nullptr);
 +  FrCheckTextures(regs, *memory_, pixel_shader);
@@ -25385,7 +25385,7 @@ index 7df306c12..1243ec8f6 100644
    }
  
 +#if XE_WET_RUNTIME
-+  if (lp2_draw_trace_frames > 0)
++  if (el_draw_trace_frames > 0)
 +    FrTraceState(regs, primitive_processing_result.host_draw_vertex_count);
 +#endif
 +
@@ -25436,7 +25436,7 @@ index 337cbd922..bae2722a5 100644
  #include "xenia/ui/d3d12/d3d12_provider.h"
  #include "xenia/ui/d3d12/d3d12_util.h"
 +#if XE_WET_RUNTIME
-+#include "xenia/ui/d3d12/lp2_nis.h"
++#include "xenia/ui/d3d12/el_nis.h"
 +#endif
  #include "xenia/ui/surface_win.h"
  
@@ -25497,10 +25497,10 @@ index 337cbd922..bae2722a5 100644
    }
    swap_chain.Reset();
 +#if XE_WET_RUNTIME
-+  lp2_repeat_image.Reset();
-+  lp2_latency_debt = false;
-+  lp2_new_frames.clear();
-+  lp2_last_shown_qpc = 0;
++  el_repeat_image.Reset();
++  el_latency_debt = false;
++  el_new_frames.clear();
++  el_last_shown_qpc = 0;
 +  if (swap_chain_latency_waitable) {
 +    CloseHandle(swap_chain_latency_waitable);
 +    swap_chain_latency_waitable = nullptr;
@@ -25517,19 +25517,19 @@ index 337cbd922..bae2722a5 100644
 +  // refreshes at which it and the next one first appeared.
 +  DXGI_FRAME_STATISTICS stats;
 +  const int64_t period_ns =
-+      xe::ui::lp2_display_period_ns.load(std::memory_order_relaxed);
++      xe::ui::el_display_period_ns.load(std::memory_order_relaxed);
 +  if (!period_ns || !paint_context_.swap_chain ||
 +      FAILED(paint_context_.swap_chain->GetFrameStatistics(&stats))) {
 +    return;
 +  }
-+  auto& frames = paint_context_.lp2_new_frames;
++  auto& frames = paint_context_.el_new_frames;
 +  bool missed = false;
 +  int64_t shown_qpc = stats.SyncQPCTime.QuadPart;
 +  LARGE_INTEGER frequency;
 +  QueryPerformanceFrequency(&frequency);
 +  if (!frames.empty() && stats.PresentCount == frames.front() + 1 &&
 +      (frames.size() < 2 || frames[1] != stats.PresentCount) &&
-+      xe::ui::lp2_present_interval.load(std::memory_order_relaxed) > 4) {
++      xe::ui::el_present_interval.load(std::memory_order_relaxed) > 4) {
 +    // The second present of a long frame: it came up 4 refreshes before.
 +    --stats.PresentCount;
 +    shown_qpc -= int64_t(double(period_ns) * 4 / 1e9 * frequency.QuadPart);
@@ -25539,18 +25539,18 @@ index 337cbd922..bae2722a5 100644
 +    missed = true;
 +  }
 +  if (missed) {
-+    paint_context_.lp2_last_shown_qpc = 0;
++    paint_context_.el_last_shown_qpc = 0;
 +  }
 +  if (frames.empty() || frames.front() != stats.PresentCount) {
 +    return;
 +  }
 +  frames.pop_front();
-+  int64_t last = paint_context_.lp2_last_shown_qpc;
-+  paint_context_.lp2_last_shown_qpc = shown_qpc;
++  int64_t last = paint_context_.el_last_shown_qpc;
++  paint_context_.el_last_shown_qpc = shown_qpc;
 +  if (last) {
 +    double refreshes = double(shown_qpc - last) * 1e9 /
 +                       double(frequency.QuadPart) / double(period_ns);
-+    xe::ui::lp2_shown_refreshes[std::clamp(int(refreshes + 0.5), 0, 63)]
++    xe::ui::el_shown_refreshes[std::clamp(int(refreshes + 0.5), 0, 63)]
 +        .fetch_add(1, std::memory_order_relaxed);
 +  }
 +}
@@ -25562,11 +25562,11 @@ index 337cbd922..bae2722a5 100644
 +    return true;
 +  }
 +  auto now = std::chrono::steady_clock::now();
-+  if (paint_context_.lp2_latency_debt &&
++  if (paint_context_.el_latency_debt &&
 +      WaitForSingleObject(waitable, 0) == WAIT_OBJECT_0) {
-+    paint_context_.lp2_latency_debt = false;
++    paint_context_.el_latency_debt = false;
 +  }
-+  if (!paint_context_.lp2_latency_debt &&
++  if (!paint_context_.el_latency_debt &&
 +      WaitForSingleObject(waitable, 0) == WAIT_OBJECT_0) {
 +    paint_context_.swap_chain_latency_last_room = now;
 +    return true;
@@ -25576,7 +25576,7 @@ index 337cbd922..bae2722a5 100644
 +  if (now - paint_context_.swap_chain_latency_last_room >
 +      std::chrono::milliseconds(200)) {
 +    paint_context_.swap_chain_latency_last_room = now;
-+    paint_context_.lp2_latency_debt = false;
++    paint_context_.el_latency_debt = false;
 +    return true;
 +  }
 +  return false;
@@ -25606,12 +25606,12 @@ index 337cbd922..bae2722a5 100644
 +#if XE_WET_RUNTIME
 +  // A present holds the screen for 4 refreshes at most, so a frame that stays
 +  // longer (30 FPS at 240 Hz: 8) is kept here and presented a second time.
-+  const uint32_t lp2_hold =
++  const uint32_t el_hold =
 +      paint_context_.swap_chain_latency_waitable
 +          ? std::min<uint32_t>(
-+                xe::ui::lp2_present_interval.load(std::memory_order_relaxed), 8)
++                xe::ui::el_present_interval.load(std::memory_order_relaxed), 8)
 +          : 0;
-+  auto lp2_transition = [](ID3D12GraphicsCommandList* list,
++  auto el_transition = [](ID3D12GraphicsCommandList* list,
 +                           ID3D12Resource* resource,
 +                           D3D12_RESOURCE_STATES before,
 +                           D3D12_RESOURCE_STATES after) {
@@ -25623,36 +25623,36 @@ index 337cbd922..bae2722a5 100644
 +    barrier.Transition.StateAfter = after;
 +    list->ResourceBarrier(1, &barrier);
 +  };
-+  bool lp2_repeat = false;
-+  if (lp2_hold > 4) {
++  bool el_repeat = false;
++  if (el_hold > 4) {
 +    D3D12_RESOURCE_DESC desc = back_buffer->GetDesc();
-+    if (paint_context_.lp2_repeat_image) {
-+      D3D12_RESOURCE_DESC have = paint_context_.lp2_repeat_image->GetDesc();
++    if (paint_context_.el_repeat_image) {
++      D3D12_RESOURCE_DESC have = paint_context_.el_repeat_image->GetDesc();
 +      if (have.Width != desc.Width || have.Height != desc.Height) {
 +        paint_context_.paint_completion_timeline
 +            ->AwaitAllSubmissions();
-+        paint_context_.lp2_repeat_image.Reset();
++        paint_context_.el_repeat_image.Reset();
 +      }
 +    }
-+    if (!paint_context_.lp2_repeat_image) {
++    if (!paint_context_.el_repeat_image) {
 +      D3D12_HEAP_PROPERTIES heap = {};
 +      heap.Type = D3D12_HEAP_TYPE_DEFAULT;
 +      desc.Flags = D3D12_RESOURCE_FLAG_NONE;
 +      provider_.GetDevice()->CreateCommittedResource(
 +          &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_SOURCE,
-+          nullptr, IID_PPV_ARGS(&paint_context_.lp2_repeat_image));
++          nullptr, IID_PPV_ARGS(&paint_context_.el_repeat_image));
 +    }
-+    if (ID3D12Resource* repeat = paint_context_.lp2_repeat_image.Get()) {
-+      lp2_repeat = true;
-+      lp2_transition(command_list, back_buffer,
++    if (ID3D12Resource* repeat = paint_context_.el_repeat_image.Get()) {
++      el_repeat = true;
++      el_transition(command_list, back_buffer,
 +                     D3D12_RESOURCE_STATE_RENDER_TARGET,
 +                     D3D12_RESOURCE_STATE_COPY_SOURCE);
-+      lp2_transition(command_list, repeat, D3D12_RESOURCE_STATE_COPY_SOURCE,
++      el_transition(command_list, repeat, D3D12_RESOURCE_STATE_COPY_SOURCE,
 +                     D3D12_RESOURCE_STATE_COPY_DEST);
 +      command_list->CopyResource(repeat, back_buffer);
-+      lp2_transition(command_list, repeat, D3D12_RESOURCE_STATE_COPY_DEST,
++      el_transition(command_list, repeat, D3D12_RESOURCE_STATE_COPY_DEST,
 +                     D3D12_RESOURCE_STATE_COPY_SOURCE);
-+      lp2_transition(command_list, back_buffer,
++      el_transition(command_list, back_buffer,
 +                     D3D12_RESOURCE_STATE_COPY_SOURCE,
 +                     D3D12_RESOURCE_STATE_RENDER_TARGET);
 +    }
@@ -25667,24 +25667,24 @@ index 337cbd922..bae2722a5 100644
    // presentation model used in Direct3D 12).
 +#if XE_WET_RUNTIME
 +  // Frame pacing: show the frame for exactly N refreshes (see
-+  // lp2_present_interval). Not with the tearing flag, which needs interval 0.
-+  uint32_t lp2_interval = std::min<uint32_t>(lp2_hold, 4);
++  // el_present_interval). Not with the tearing flag, which needs interval 0.
++  uint32_t el_interval = std::min<uint32_t>(el_hold, 4);
 +  HRESULT present_result =
-+      lp2_interval  // V-Sync swap chain (startup) only
-+          ? paint_context_.swap_chain->Present(lp2_interval, 0)
++      el_interval  // V-Sync swap chain (startup) only
++          ? paint_context_.swap_chain->Present(el_interval, 0)
 +          : paint_context_.swap_chain->Present(
 +                0, DXGI_PRESENT_RESTART |
 +                       (paint_context_.swap_chain_allows_tearing
 +                            ? DXGI_PRESENT_ALLOW_TEARING
 +                            : 0));
-+  if (lp2_painted_new_frame_ && SUCCEEDED(present_result)) {
-+    lp2_painted_new_frame_ = false;
++  if (el_painted_new_frame_ && SUCCEEDED(present_result)) {
++    el_painted_new_frame_ = false;
 +    UINT id;
 +    if (SUCCEEDED(paint_context_.swap_chain->GetLastPresentCount(&id))) {
-+      paint_context_.lp2_new_frames.push_back(id);
++      paint_context_.el_new_frames.push_back(id);
 +    }
 +  }
-+  if (lp2_repeat && SUCCEEDED(present_result)) {
++  if (el_repeat && SUCCEEDED(present_result)) {
 +    paint_context_.present_completion_timeline->SignalAndAdvance(direct_queue);
 +    const uint64_t submission =
 +        paint_context_.paint_completion_timeline->GetUpcomingSubmission();
@@ -25701,16 +25701,16 @@ index 337cbd922..bae2722a5 100644
 +            .swap_chain_buffers[paint_context_.swap_chain
 +                                    ->GetCurrentBackBufferIndex()]
 +            .Get();
-+    lp2_transition(command_list, next, D3D12_RESOURCE_STATE_PRESENT,
++    el_transition(command_list, next, D3D12_RESOURCE_STATE_PRESENT,
 +                   D3D12_RESOURCE_STATE_COPY_DEST);
-+    command_list->CopyResource(next, paint_context_.lp2_repeat_image.Get());
-+    lp2_transition(command_list, next, D3D12_RESOURCE_STATE_COPY_DEST,
++    command_list->CopyResource(next, paint_context_.el_repeat_image.Get());
++    el_transition(command_list, next, D3D12_RESOURCE_STATE_COPY_DEST,
 +                   D3D12_RESOURCE_STATE_PRESENT);
 +    command_list->Close();
 +    direct_queue->ExecuteCommandLists(1, &execute_command_list);
 +    paint_context_.paint_completion_timeline->SignalAndAdvance(direct_queue);
-+    present_result = paint_context_.swap_chain->Present(lp2_hold - 4, 0);
-+    paint_context_.lp2_latency_debt =
++    present_result = paint_context_.swap_chain->Present(el_hold - 4, 0);
++    paint_context_.el_latency_debt =
 +        WaitForSingleObject(paint_context_.swap_chain_latency_waitable, 0) !=
 +        WAIT_OBJECT_0;
 +  }
@@ -25731,7 +25731,7 @@ index 337cbd922..bae2722a5 100644
 +#if XE_WET_RUNTIME
 +      case GuestOutputPaintEffect::kNis: {
 +        // Compiled at startup with the system's D3DCompiler_47.dll.
-+        static std::vector<uint8_t> nis_bytecode = lp2_nis::Compile();
++        static std::vector<uint8_t> nis_bytecode = el_nis::Compile();
 +        if (nis_bytecode.empty()) {
 +          continue;
 +        }
@@ -25833,13 +25833,13 @@ index a02a7e5b6..70b077413 100644
 +    HANDLE swap_chain_latency_waitable = nullptr;
 +    std::chrono::steady_clock::time_point swap_chain_latency_last_room{};
 +    // Frames shown for more than 4 refreshes are presented twice (see
-+    // lp2_present_interval): the picture to repeat, and whether the second
++    // el_present_interval): the picture to repeat, and whether the second
 +    // present still has to be paid for with a latency wait.
-+    Microsoft::WRL::ComPtr<ID3D12Resource> lp2_repeat_image;
-+    bool lp2_latency_debt = false;
++    Microsoft::WRL::ComPtr<ID3D12Resource> el_repeat_image;
++    bool el_latency_debt = false;
 +    // Presents that brought a new game frame and haven't been seen on screen.
-+    std::deque<UINT> lp2_new_frames;
-+    int64_t lp2_last_shown_qpc = 0;
++    std::deque<UINT> el_new_frames;
++    int64_t el_last_shown_qpc = 0;
 +#endif
      std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, kSwapChainBufferCount>
          swap_chain_buffers;
@@ -25906,11 +25906,11 @@ index 287b64cb8..b25a89396 100644
      }
    }
  
-diff --git a/src/xenia/ui/d3d12/lp2_nis.h b/src/xenia/ui/d3d12/lp2_nis.h
+diff --git a/src/xenia/ui/d3d12/el_nis.h b/src/xenia/ui/d3d12/el_nis.h
 new file mode 100644
 index 000000000..be39c7219
 --- /dev/null
-+++ b/src/xenia/ui/d3d12/lp2_nis.h
++++ b/src/xenia/ui/d3d12/el_nis.h
 @@ -0,0 +1,450 @@
 +// WET Recomp: NVIDIA Image Scaling pixel shader for the D3D12 presenter,
 +// compiled at runtime with D3DCompiler_47.dll (always part of Windows 10/11).
@@ -25929,7 +25929,7 @@ index 000000000..be39c7219
 +namespace xe {
 +namespace ui {
 +namespace d3d12 {
-+namespace lp2_nis {
++namespace el_nis {
 +
 +inline const char* Source() {
 +  static const std::string source = std::string(
@@ -26334,7 +26334,7 @@ index 000000000..be39c7219
 +  const char* source = Source();
 +  ID3DBlob* code = nullptr;
 +  ID3DBlob* errors = nullptr;
-+  HRESULT hr = compile(source, std::strlen(source), "lp2_nis.hlsl", nullptr,
++  HRESULT hr = compile(source, std::strlen(source), "el_nis.hlsl", nullptr,
 +                       nullptr, "main", "ps_5_1",
 +                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
 +  if (errors) {
@@ -26356,7 +26356,7 @@ index 000000000..be39c7219
 +  return result;
 +}
 +
-+}  // namespace lp2_nis
++}  // namespace el_nis
 +}  // namespace d3d12
 +}  // namespace ui
 +}  // namespace xe
@@ -26381,12 +26381,12 @@ index ab28ca4b4..35c47a9cd 100644
 +#if XE_WET_RUNTIME
 +namespace xe {
 +namespace gpu {
-+extern void (*lp2_log_hook)(const char* text);
++extern void (*el_log_hook)(const char* text);
 +}  // namespace gpu
 +namespace ui {
-+std::atomic<uint32_t> lp2_present_interval{0};
-+std::atomic<int64_t> lp2_display_period_ns{0};
-+std::atomic<uint32_t> lp2_shown_refreshes[64] = {};
++std::atomic<uint32_t> el_present_interval{0};
++std::atomic<int64_t> el_display_period_ns{0};
++std::atomic<uint32_t> el_shown_refreshes[64] = {};
 +}  // namespace ui
 +}  // namespace xe
 +#endif
@@ -26406,14 +26406,14 @@ index ab28ca4b4..35c47a9cd 100644
 +  // above the vblank rate). Without new frames (loading, a stall) the window
 +  // is still repainted every 50 ms for the UI.
 +  if (do_paint && !force_paint &&
-+      lp2_present_interval.load(std::memory_order_relaxed) &&
++      el_present_interval.load(std::memory_order_relaxed) &&
 +      surface_paint_connection_state_ ==
 +          SurfacePaintConnectionState::kConnectedPaintable) {
 +    uint32_t acquired_and_ready =
 +        guest_output_mailbox_acquired_and_ready_.load(
 +            std::memory_order_relaxed);
 +    bool new_frame = (acquired_and_ready & 3) != (acquired_and_ready >> 2);
-+    bool stale = std::chrono::steady_clock::now() - lp2_last_paint_ >
++    bool stale = std::chrono::steady_clock::now() - el_last_paint_ >
 +                 std::chrono::milliseconds(50);
 +    if ((!new_frame && !stale) || !FrPresentQueueHasRoom()) {
 +      do_paint = false;
@@ -26428,7 +26428,7 @@ index ab28ca4b4..35c47a9cd 100644
  
        paint_result = PaintAndPresent(draw_ui);
 +#if XE_WET_RUNTIME
-+      lp2_last_paint_ = std::chrono::steady_clock::now();
++      el_last_paint_ = std::chrono::steady_clock::now();
 +#endif
        if (surface_paint_connection_state_ ==
            SurfacePaintConnectionState::kConnectedOutdated) {
@@ -26453,7 +26453,7 @@ index ab28ca4b4..35c47a9cd 100644
        (old_acquired_and_ready & ~uint32_t(3)) | (old_acquired_and_ready >> 2);
 +#if XE_WET_RUNTIME
 +  if (old_acquired_and_ready != desired_acquired_and_ready) {
-+    lp2_painted_new_frame_ = true;
++    el_painted_new_frame_ = true;
 +  }
 +#endif
    // Either the same image as during the last consumption, or a new one, is
@@ -26472,13 +26472,13 @@ index ab28ca4b4..35c47a9cd 100644
 +      had_image = true;
 +    } else if (had_image) {
 +      uint32_t n = ++blanks;
-+      if (xe::gpu::lp2_log_hook && (n <= 50 || (n & (n - 1)) == 0)) {
++      if (xe::gpu::el_log_hook && (n <= 50 || (n & (n - 1)) == 0)) {
 +        char text[160];
 +        std::snprintf(text, sizeof(text),
 +                      "Presenter: painted the window with no game image "
 +                      "(black) after having one (#%u)",
 +                      n);
-+        xe::gpu::lp2_log_hook(text);
++        xe::gpu::el_log_hook(text);
 +      }
 +    }
 +  }
@@ -26550,11 +26550,11 @@ index b1d38224e..ba9a3bdc9 100644
 +// exactly N refreshes of the display (vsync, sync interval N), set when the
 +// frame rate cap divides the display's refresh rate (40 FPS at 120 Hz: 3), so
 +// frames stay on screen for equal times instead of 2, 3 and 4 refreshes.
-+extern std::atomic<uint32_t> lp2_present_interval;
++extern std::atomic<uint32_t> el_present_interval;
 +// The display's refresh period, and how many refreshes each game frame stayed
 +// on screen, as DXGI reports it (the last bin is 63 and more).
-+extern std::atomic<int64_t> lp2_display_period_ns;
-+extern std::atomic<uint32_t> lp2_shown_refreshes[64];
++extern std::atomic<int64_t> el_display_period_ns;
++extern std::atomic<uint32_t> el_shown_refreshes[64];
 +#endif
 +
  class Presenter;
@@ -26622,11 +26622,11 @@ index b1d38224e..ba9a3bdc9 100644
    virtual PaintResult PaintAndPresentImpl(bool execute_ui_drawers) = 0;
  
 +#if XE_WET_RUNTIME
-+  // Frame pacing (lp2_present_interval): whether the host's present queue can
++  // Frame pacing (el_present_interval): whether the host's present queue can
 +  // take another frame now without the present call blocking.
 +  virtual bool FrPresentQueueHasRoom() { return true; }
-+  std::chrono::steady_clock::time_point lp2_last_paint_{};
-+  bool lp2_painted_new_frame_ = false;  // set by ConsumeGuestOutput
++  std::chrono::steady_clock::time_point el_last_paint_{};
++  bool el_painted_new_frame_ = false;  // set by ConsumeGuestOutput
 +#endif
 +
    // For calling from the painting implementations if requested.

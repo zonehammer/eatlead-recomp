@@ -1,7 +1,7 @@
-// LP2_TRACE_XAM: a log of the imports the game calls, with arguments and results
-// (kernel.h, lp2::ImportTrace). For questions like "what makes the game pause":
+// EL_TRACE_XAM: a log of the imports the game calls, with arguments and results
+// (kernel.h, el::ImportTrace). For questions like "what makes the game pause":
 // the system-software calls (controllers, profile, notifications, content) are
-// few and tell the story; LP2_TRACE_XAM=all adds the kernel's.
+// few and tell the story; EL_TRACE_XAM=all adds the kernel's.
 #include "kernel.h"
 
 #include <cstdlib>
@@ -10,11 +10,11 @@
 #include <string>
 #include <unordered_map>
 
-namespace lp2
+namespace el
 {
     static int TraceLevel()
     {
-        const char* v = std::getenv("LP2_TRACE_XAM");
+        const char* v = std::getenv("EL_TRACE_XAM");
         if (!v || !*v || std::strcmp(v, "0") == 0)
             return 0;
         return std::strcmp(v, "all") == 0 ? 2 : 1;

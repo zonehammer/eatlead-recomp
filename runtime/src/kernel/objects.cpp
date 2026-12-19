@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <chrono>
 
-namespace lp2
+namespace el
 {
     // ------------------------------------------------------------------
     // Dispatcher
@@ -30,7 +30,7 @@ namespace lp2
 
     std::mutex& DispatchLock() { return s_dispatchLock; }
 
-    // LP2_BROADCAST_WAKE=1: wake every waiter on every change, like before
+    // EL_BROADCAST_WAKE=1: wake every waiter on every change, like before
     // per-object wakes (diagnostic).
     static std::atomic<bool> s_videoBroadcast{ false };
     void SetBroadcastWake(bool on) { s_videoBroadcast = on; }
@@ -40,10 +40,10 @@ namespace lp2
         if (s_videoBroadcast.load(std::memory_order_relaxed))
             return true;
         static const bool on = [] {
-        const char* v = std::getenv("LP2_BROADCAST_WAKE");
+        const char* v = std::getenv("EL_BROADCAST_WAKE");
             bool b = v && *v == '1';
             if (b)
-                Log("Kernel: LP2_BROADCAST_WAKE=1 - every change wakes every waiting thread");
+                Log("Kernel: EL_BROADCAST_WAKE=1 - every change wakes every waiting thread");
             return b;
         }();
         return on;

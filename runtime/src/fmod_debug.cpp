@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <string>
 
-using namespace lp2;
+using namespace el;
 
 extern "C" void __imp__sub_826686F8(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_826686F8)

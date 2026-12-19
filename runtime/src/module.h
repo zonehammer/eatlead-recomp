@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace lp2
+namespace el
 {
     struct ImportEntry
     {

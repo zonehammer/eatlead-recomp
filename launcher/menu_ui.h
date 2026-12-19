@@ -26,11 +26,11 @@ namespace Gdiplus
 #endif
 #include <gdiplus.h>
 
-namespace lp2::ui
+namespace el::ui
 {
     enum class Kind { Tab, List, Check, Slider, Button, Foot, Play, Help, Note };
 
-    constexpr wchar_t kClass[] = L"LostPlanet2Row";
+    constexpr wchar_t kClass[] = L"EatLeadRow";
     constexpr COLORREF kTeal = RGB(38, 210, 214), kTealLit = RGB(150, 246, 244), kWhite = RGB(236, 240, 241), kGrey = RGB(176, 182, 184),
                        kBlack = RGB(4, 6, 7), kOrange = RGB(240, 132, 40), kOff = RGB(112, 118, 120);
     constexpr float kPi = 3.14159265f;

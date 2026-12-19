@@ -1,4 +1,4 @@
-// Lost Planet 2: frame rates above the game's 30.
+// Eat Lead: frame rates above the game's 30.
 //
 // Unreal Engine 3's main loop (sub_823F78F8, FEngineLoop::Tick) ends with the
 // frame limiter: it takes a maximum tick rate - the constant 30.0 at 0x82002BB8
@@ -40,21 +40,21 @@ PPC_FUNC(sub_82893978)
         __imp__sub_82893978(ctx, base);
         return;
     }
-    int fps = lp2::options::Fps();
+    int fps = el::options::Fps();
     double want = fps > 30 ? double(fps) : 30.0;
     // Paced to the display: its exact rate (39.96 rather than 40 at 119.88 Hz).
-    if (float paced = lp2::options::PacedFps(); paced > 0)
+    if (float paced = el::options::PacedFps(); paced > 0)
         want = paced;
     static std::atomic<int> s_logged{ 0 };
     if (s_logged.exchange(int(want * 1000)) != int(want * 1000))
-        lp2::Log("Frame rate: game's frame limiter now %.3f FPS", want);
+        el::Log("Frame rate: game's frame limiter now %.3f FPS", want);
 
     static uint64_t s_next = 0;   // game thread only
     // A hair faster than the rate, so the frame is always ready and the guest
     // vblank (2 per frame at fps x 2 Hz) sets the exact pace; otherwise the two
     // clocks drift and now and then a frame shows for 1 or 3 vblanks (judder).
     uint64_t period = uint64_t(1e9 / (want * 1.004));
-    uint64_t now = lp2::os::MonotonicNs();
+    uint64_t now = el::os::MonotonicNs();
     s_next += period;
     if (s_next < now || s_next > now + period * 2)
     {
@@ -63,8 +63,8 @@ PPC_FUNC(sub_82893978)
         s_next = now + std::min<uint64_t>(period, uint64_t(std::max(0.0, ctx.f1.f64) * 1e9));
     }
     if (s_next > now + 1500000)
-        lp2::os::SleepNs(s_next - now - 1000000);
-    while (lp2::os::MonotonicNs() < s_next)
+        el::os::SleepNs(s_next - now - 1000000);
+    while (el::os::MonotonicNs() < s_next)
         std::this_thread::yield();
 }
 
@@ -82,7 +82,7 @@ extern "C" void __imp__sub_828E9CA8(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_828E9CA8)
 {
     __imp__sub_828E9CA8(ctx, base);
-    int fov = lp2::options::CameraFov();
+    int fov = el::options::CameraFov();
     if (uint32_t(ctx.lr) != 0x82AA05F0 || fov == 90 || !(ctx.f1.f64 > 1.0 && ctx.f1.f64 < 179.0))
         return;
     constexpr double kPi = 3.14159265358979;
@@ -94,7 +94,7 @@ PPC_FUNC(sub_828E9CA8)
     static std::atomic<int> s_last{ 0 };
     int key = int(game * 1000) ^ (fov << 20);
     if (s_last.exchange(key) != key && s_logged.fetch_add(1) < 20)
-        lp2::Log("FOV: camera %.1f degrees widened to %.1f (slider %d)", game, wide, fov);
+        el::Log("FOV: camera %.1f degrees widened to %.1f (slider %d)", game, wide, fov);
     ctx.f1.f64 = double(float(wide));
 }
 #endif

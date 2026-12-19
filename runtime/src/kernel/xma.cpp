@@ -26,7 +26,7 @@
 #include <mutex>
 #include <atomic>
 
-using namespace lp2;
+using namespace el;
 
 namespace
 {
@@ -188,7 +188,7 @@ namespace
     }
 }
 
-namespace lp2
+namespace el
 {
     void InitXma()
     {
@@ -303,7 +303,7 @@ namespace lp2
     }
 }
 
-// See include/lp2_ppc_hooks.h. `value` is the argument of PPC_STORE_U32 (memory
+// See include/el_ppc_hooks.h. `value` is the argument of PPC_STORE_U32 (memory
 // gets it big-endian); the devices see it byte-swapped, as Xenia's MMIO
 // handlers do.
 void FrMmioStore32(uint32_t address, uint32_t value)
@@ -313,7 +313,7 @@ void FrMmioStore32(uint32_t address, uint32_t value)
     if ((address & 0xFFFF0000) == kApuBase)
         XmaMmioWrite(address, __builtin_bswap32(value));
     else if (address >= 0x7FC80000 && address < 0x7FD00000)
-        lp2::renderer_host::RequestRegisterSync();
+        el::renderer_host::RequestRegisterSync();
 }
 
 // ---------------------------------------------------------------------------
@@ -333,11 +333,11 @@ namespace
         XmaMmioWrite(kApuBase + byteBase + (id >> 5) * 4, 1u << (id & 31));
     }
 
-    // LP2_XMA_LOG=1: every kernel XMA call (which context, from where) to the
+    // EL_XMA_LOG=1: every kernel XMA call (which context, from where) to the
     // log, for sound that restarts or repeats.
     void XmaTrace(const char* what, uint32_t guest, uint32_t value, uint32_t lr)
     {
-        static const bool on = std::getenv("LP2_XMA_LOG") != nullptr;
+        static const bool on = std::getenv("EL_XMA_LOG") != nullptr;
         static std::atomic<int> lines{0};
         if (!on || lines++ > 20000 || !s_arrayGuest || guest < s_arrayGuest)
             return;

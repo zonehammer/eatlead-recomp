@@ -6,7 +6,7 @@
 
 #include <vector>
 
-namespace lp2
+namespace el
 {
     static thread_local std::shared_ptr<GuestThread> t_current;
 
@@ -428,8 +428,9 @@ namespace lp2
                         now > t->waitSinceNs ? double(now - t->waitSinceNs) / 1e9 : 0.0, t->waitingOn.c_str(), t->waitLr,
                         reports == 1 ? StackChain(*t).c_str() : "");
                 else
-                    Log("  %3u %-30s running (lr=%08X, last import %s)", t->id, name.c_str(),
-                        t->ctx ? uint32_t(t->ctx->lr) : 0, t->currentImport ? t->currentImport : "-");
+                    Log("  %3u %-30s running (lr=%08X, last import %s)%s", t->id, name.c_str(),
+                        t->ctx ? uint32_t(t->ctx->lr) : 0, t->currentImport ? t->currentImport : "-",
+                        StackChain(*t).c_str());   // racy read of a running thread's chain: a hint only
             }
         }
     }
@@ -512,16 +513,16 @@ namespace lp2
     }
 }
 
-using namespace lp2;
+using namespace el;
 
 [[noreturn]] void FrIndirectCallMiss(PPCContext& ctx, uint8_t* base, uint32_t target)
 {
     LogFatal("Indirect call to 0x%08X, which is not a recompiled function (lr=0x%08llX)",
              target, (unsigned long long)ctx.lr);
-    LogFatal("  If this address is real code, add it to config/LP2_config.toml `functions` and recompile.");
+    LogFatal("  If this address is real code, add it to config/EL_config.toml `functions` and recompile.");
     LogCrashContext();
     LogFlush();
-    os::ShowFatalMessage("Lost Planet 2 Recomp stopped (the game called code that wasn't recompiled).\n\nThe details are at the end of lostplanet2.log.");
+    os::ShowFatalMessage("Eat Lead Recomp stopped (the game called code that wasn't recompiled).\n\nThe details are at the end of eatlead.log.");
     os::ExitProcess(1);
 }
 
@@ -587,7 +588,7 @@ GUEST_IMPORT(ObLookupThreadByThreadId)
 
 // NtSuspendThread(handle, previous_suspend_count*)
 //
-// A thread suspending itself sleeps here until it is resumed (Lost Planet 2's movie
+// A thread suspending itself sleeps here until it is resumed (Eat Lead's movie
 // threads do it whenever they have nothing to do, then look at their state again).
 // They say they are idle just before this call, and a resume that arrives in between
 // is lost. On the console the gap is a few instructions on a thread's own core; here
@@ -687,7 +688,7 @@ GUEST_IMPORT(KeDelayExecutionThread)
     Ret(ctx, STATUS_SUCCESS);
 }
 
-namespace lp2
+namespace el
 {
     bool DeliverApcs()
     {
@@ -766,7 +767,7 @@ GUEST_IMPORT(KeTlsAlloc)
             for (auto& w : s_threads)
                 if (auto t = w.lock(); t && t->tlsSlots)
                     St32(t->tlsSlots + i * 4, 0);
-            if (std::getenv("LP2_TRACE_TLS"))
+            if (std::getenv("EL_TRACE_TLS"))
                 Log("KeTlsAlloc -> %u (lr %08X)", i, uint32_t(ctx.lr));
             return Ret(ctx, i);
         }
@@ -782,7 +783,7 @@ GUEST_IMPORT(KeTlsFree)
     if (i >= s_tlsUsed.size())
         return Ret(ctx, 0);
     s_tlsUsed[i] = false;
-    if (std::getenv("LP2_TRACE_TLS"))
+    if (std::getenv("EL_TRACE_TLS"))
         Log("KeTlsFree(%u) (lr %08X)", i, uint32_t(ctx.lr));
     Ret(ctx, 1);
 }

@@ -54,9 +54,9 @@ namespace
 extern "C" void __imp__sub_82C7E590(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82C7E590)
 {
-    bool photo = lp2::photo::Active();
-    double fov = photo ? lp2::photo::Fov() : lp2::options::Fov();
-    float wide = lp2::renderer::DisplayAspect() / (16.0f / 9.0f);
+    bool photo = el::photo::Active();
+    double fov = photo ? el::photo::Fov() : el::options::Fov();
+    float wide = el::renderer::DisplayAspect() / (16.0f / 9.0f);
     uint32_t proj = ctx.r5.u32;
     if ((fov == 90 && wide < 1.001f && !photo) || !proj || !WidePerspective(base, proj))
     {
@@ -65,7 +65,7 @@ PPC_FUNC(sub_82C7E590)
     }
     // Photo mode: the free camera's view instead of the game's (photo.cpp).
     uint32_t viewCopy = (ctx.r1.u32 - 1536) & ~15u;
-    if (photo && ctx.r4.u32 && lp2::photo::OverrideView(base, ctx.r4.u32, proj, viewCopy))
+    if (photo && ctx.r4.u32 && el::photo::OverrideView(base, ctx.r4.u32, proj, viewCopy))
         ctx.r4.u64 = viewCopy;
     // The matrices are only read by the copy at the start, so scratch copies well
     // below the stack pointer are safe.
@@ -98,14 +98,14 @@ PPC_FUNC(sub_82C7E590)
 extern "C" void __imp__sub_82C52DF0(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82C52DF0)
 {
-    int fov = lp2::options::CameraFov();
+    int fov = el::options::CameraFov();
     double x = ctx.f1.f64, y = ctx.f6.f64;
     if (x > 0 && y > 0 && y / x > 1.2 && y / x < 2.6 && ctx.f2.f64 == 0 && ctx.f3.f64 == 0 &&
         ctx.f4.f64 == 0 && ctx.f5.f64 == 0 && ctx.f7.f64 == 0 && ctx.f8.f64 == 0 && std::fabs(ctx.f12.f64) == 1.0 &&
         ctx.f13.f64 == 0)
     {
-        lp2::renderer::NoteGameplayView();
-        double wide = lp2::renderer::DisplayAspect() / (16.0 / 9.0);
+        el::renderer::NoteGameplayView();
+        double wide = el::renderer::DisplayAspect() / (16.0 / 9.0);
         if (fov == 52 && wide < 1.001)
         {
             __imp__sub_82C52DF0(ctx, base);
@@ -119,7 +119,7 @@ PPC_FUNC(sub_82C52DF0)
         uint64_t xbits;
         std::memcpy(&xbits, &x, 8);
         if (s_lastX.exchange(xbits) != xbits && s_logged.fetch_add(1) < 40)
-            lp2::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees, %.2fx wider, from lr 0x%08X", x, y,
+            el::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees, %.2fx wider, from lr 0x%08X", x, y,
                     2 * std::atan(1 / x) * 180 / 3.14159265358979, fov, wide, uint32_t(ctx.lr));
         ctx.f1.f64 = x * scale / wide;
         ctx.f6.f64 = y * scale;

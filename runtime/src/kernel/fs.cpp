@@ -30,20 +30,20 @@
 
 namespace fs = std::filesystem;
 #if GAME_DS
-namespace lp2::keyprompts
+namespace el::keyprompts
 {
     bool IsTextureCache(const std::string& lowerName);
     void PatchRead(const std::string& cachePath, uint64_t fileOffset, uint32_t buffer, uint32_t length);
 }
 #endif
 
-using namespace lp2;
+using namespace el;
 
-namespace lp2::ini_override
+namespace el::ini_override
 {
     const fs::path& OverridePath();
 }
-namespace lp2::prompts
+namespace el::prompts
 {
     std::filesystem::path SubstituteTexture(const std::filesystem::path& host, const std::filesystem::path& hddDir);
 }
@@ -183,7 +183,7 @@ namespace
             host = MatchComponent(host, comp);
         // Cheats: our changed copy of the game's settings (ini_override.cpp).
         static const std::string kCoalesced = "\\xenon\\cooked\\coalesced.ini";
-        if (const fs::path& o = lp2::ini_override::OverridePath(); !o.empty() && lp.size() >= kCoalesced.size() &&
+        if (const fs::path& o = el::ini_override::OverridePath(); !o.empty() && lp.size() >= kCoalesced.size() &&
             lp.compare(lp.size() - kCoalesced.size(), kCoalesced.size(), kCoalesced) == 0)
             return { o, best, true };
         return { host, best, true };
@@ -192,11 +192,11 @@ namespace
     // Video mode: while a Bink movie (.bik) is open the game runs at 30 FPS with
     // every kernel change waking every waiter. At full speed the movie decoder and
     // the GPU emulation race, and the top of the video flickers; this timing
-    // avoids it. lostplanet2.ini video_mode = 0 turns it off.
+    // avoids it. eatlead.ini video_mode = 0 turns it off.
     std::atomic<int> s_openVideos{ 0 };
     // Movie files open (any format): the pause menu's quit hint stays off.
     std::atomic<int> s_openMovies{ 0 };
-    // Lost Planet 2 opens every .bik at startup and keeps them open, so there a movie
+    // Eat Lead opens every .bik at startup and keeps them open, so there a movie
     // counts as playing while it is being read (VideoPoll, from the frame tick).
     std::atomic<uint64_t> s_movieReadMs{ 0 };
     uint64_t NowMs()
@@ -285,6 +285,10 @@ namespace
         const Device* device = nullptr;
         bool isDirectory = false;
         bool deleteOnClose = false;
+        // Opened without FILE_SYNCHRONOUS_IO_(NON)ALERT: reads and writes complete at once but
+        // report STATUS_PENDING, as on the console (and in Xenia). Eat Lead's disc reader treats
+        // anything but ERROR_IO_PENDING from an overlapped ReadFile as a fatal disc error.
+        bool synchronous = true;
         std::vector<fs::path> unionDirs;
         std::FILE* fp = nullptr;
         uint64_t position = 0;
@@ -480,6 +484,7 @@ namespace
         f->hostPath = r.host;
         f->device = r.device;
         f->unionDirs = r.unionDirs;
+        f->synchronous = (options & 0x30) != 0;   // FILE_SYNCHRONOUS_IO_ALERT | _NONALERT
 
         if (isDir || (!exists && (options & FILE_DIRECTORY_FILE)))
         {
@@ -600,7 +605,7 @@ namespace
     }
 }
 
-namespace lp2
+namespace el
 {
 #if GAME_JWSH
     bool MoviePlaying() { return NowMs() - s_movieReadMs.load() < kMovieReadWindowMs; }
@@ -754,7 +759,7 @@ GUEST_IMPORT(NtReadFile)
     }
     uint32_t status = (got == 0 && length > 0) ? STATUS_END_OF_FILE : STATUS_SUCCESS;
     CompleteIo(ctx, Arg(ctx, 4), Arg(ctx, 1), Arg(ctx, 2), status, uint32_t(got));
-    Ret(ctx, status);
+    Ret(ctx, status == STATUS_SUCCESS && !f->synchronous ? STATUS_PENDING : status);
 }
 
 // NtReadFileScatter(handle, event, apc, apc_ctx, io_status*, FILE_SEGMENT_ELEMENT[], length, byte_offset*)
@@ -787,7 +792,7 @@ GUEST_IMPORT(NtReadFileScatter)
     TraceCall("NtReadFileScatter", ctx, "segment layout unverified");
     uint32_t status = (total == 0 && length > 0) ? STATUS_END_OF_FILE : STATUS_SUCCESS;
     CompleteIo(ctx, Arg(ctx, 4), Arg(ctx, 1), Arg(ctx, 2), status, uint32_t(total));
-    Ret(ctx, status);
+    Ret(ctx, status == STATUS_SUCCESS && !f->synchronous ? STATUS_PENDING : status);
 }
 
 // NtWriteFile(handle, event, apc_routine, apc_context, io_status*, buffer, length, byte_offset*)
@@ -817,7 +822,7 @@ GUEST_IMPORT(NtWriteFile)
         Log("Save: wrote %u bytes to %s at %llu", uint32_t(put), f->guestPath.c_str(),
             (unsigned long long)(f->position - put));
     CompleteIo(ctx, Arg(ctx, 4), Arg(ctx, 1), Arg(ctx, 2), STATUS_SUCCESS, uint32_t(put));
-    Ret(ctx, STATUS_SUCCESS);
+    Ret(ctx, f->synchronous ? STATUS_SUCCESS : STATUS_PENDING);
 }
 
 GUEST_IMPORT(NtFlushBuffersFile)

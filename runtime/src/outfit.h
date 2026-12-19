@@ -1,4 +1,4 @@
-// Rubi's outfit colour (outfit_colour in lostplanet2.ini): her clothes' textures are
+// Rubi's outfit colour (outfit_colour in eatlead.ini): her clothes' textures are
 // recoloured where the GPU emulation first reads them (the texture hook).
 // They're DXT1/DXT5: each 4x4 block's colours are two end colours and 2-bit
 // picks between them, so recolouring a block is recolouring its two colours -
@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace lp2::outfit
+namespace el::outfit
 {
     enum Colour { kOriginal, kRed, kBlue, kBlack, kWhite, kGreen, kPurple, kPink, kCount };
     inline const char* const kNames[kCount] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink" };

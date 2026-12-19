@@ -1,6 +1,6 @@
 // Which game this runtime is built for. The runtime started as the WET recomp
 // and was carried over to Conan, Fight Night Champion, Dark Sector, Fracture,
-// then Stranglehold (JWSH), then Lost Planet 2 (LP2); each game's hooks (guest functions overridden by address, its
+// then Stranglehold (JWSH), then Eat Lead (EL); each game's hooks (guest functions overridden by address, its
 // globals) are compiled only for that game: an override at another game's
 // address would replace an unrelated function.
 #pragma once
@@ -10,4 +10,5 @@
 #define GAME_DS 0
 #define GAME_FR 0
 #define GAME_JWSH 0
-#define GAME_LP2 1
+#define GAME_LP2 0   // Lost Planet 2 (the template this repo was copied from)
+#define GAME_EL 1

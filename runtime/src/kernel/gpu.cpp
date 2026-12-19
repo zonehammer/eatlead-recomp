@@ -39,7 +39,7 @@
 #include <unordered_map>
 #include <vector>
 
-using namespace lp2;
+using namespace el;
 
 namespace
 {
@@ -68,11 +68,11 @@ namespace
     uint32_t Reg(uint32_t index) { return Ld32(kGpuRegisterBase + index * 4); }
     void SetReg(uint32_t index, uint32_t v) { St32(kGpuRegisterBase + index * 4, v); }
 
-    // Headless vblank period: 60 Hz, or LP2_STANDIN_VBLANK_HZ (to check frame caps
+    // Headless vblank period: 60 Hz, or EL_STANDIN_VBLANK_HZ (to check frame caps
     // without a GPU; with the renderer, Xenia's vsync uses the options' rate).
     const uint64_t kVblankNs = []
     {
-        const char* v = std::getenv("LP2_STANDIN_VBLANK_HZ");
+        const char* v = std::getenv("EL_STANDIN_VBLANK_HZ");
         int hz = v ? std::atoi(v) : 0;
         return uint64_t(1000000000ull / uint64_t(hz >= 10 && hz <= 1000 ? hz : 60));
     }();
@@ -328,7 +328,7 @@ namespace
                     for (uint32_t k = 0; k < 24 && k < endPos; k += 4)
                         Log("   +%03X: %08X %08X %08X %08X", k, r.Peek(k), r.Peek(k + 1), r.Peek(k + 2), r.Peek(k + 3));
                 }
-                if (depth && std::getenv("LP2_GPU_TRACE"))
+                if (depth && std::getenv("EL_GPU_TRACE"))
                 {
                     // Re-walk the buffer printing each packet header.
                     Reader w{ r.base, r.sizeDwords, 0, r.copy, r.copySize };
@@ -360,7 +360,7 @@ namespace
             uint32_t count = ((header >> 16) & 0x3FFF) + 1;
             uint32_t start = r.pos;
             hist[histN++ % 16] = { r.base + ((start - 1) % r.sizeDwords) * 4, header, depth };
-            if (!dumped && count > 4096 && std::getenv("LP2_GPU_TRACE"))
+            if (!dumped && count > 4096 && std::getenv("EL_GPU_TRACE"))
             {
                 dumped = true;
                 Log("GPU TRACE: suspicious packet; last packets (guest address, header, depth):");
@@ -392,10 +392,10 @@ namespace
                 uint32_t guest = GpuAddr(addr);
                 static int ibLogged = 0;
                 ibHist[ibHistN++ % 8] = { r.base + ((start - 1) % r.sizeDwords) * 4, guest, size, depth };
-                if (std::getenv("LP2_GPU_TRACE") && ibLogged++ < 0)
+                if (std::getenv("EL_GPU_TRACE") && ibLogged++ < 0)
                     Log("GPU TRACE: IB from %08X: addr %08X -> %08X, raw size %08X (%u dwords, ends %08X), depth %d",
                         r.base + ((start - 1) % r.sizeDwords) * 4, addr, guest, rawSize, size, guest + size * 4, depth);
-                if (guest && depth == 0 && std::getenv("LP2_GPU_TRACE"))
+                if (guest && depth == 0 && std::getenv("EL_GPU_TRACE"))
                 {
                     auto it = s_ibPrint.find((uint64_t(guest) << 32) | size);
                     if (it != s_ibPrint.end())
@@ -411,7 +411,7 @@ namespace
                 }
                 if (guest && depth < 4)
                 {
-                    if (depth == 0 && std::getenv("LP2_GPU_TRACE"))
+                    if (depth == 0 && std::getenv("EL_GPU_TRACE"))
                     {
                         snapAddr = guest;
                         snapSize = std::min<uint32_t>(size + 64, 0x4000);
@@ -420,7 +420,7 @@ namespace
                             snap[i] = Ld32(guest + i * 4);
                     }
                     std::vector<uint32_t> fetched;
-                    if (std::getenv("LP2_GPU_PREFETCH"))
+                    if (std::getenv("EL_GPU_PREFETCH"))
                     {
                         fetched.resize(size);
                         std::memcpy(fetched.data(), HostPtr(guest), size_t(size) * 4);
@@ -493,7 +493,7 @@ namespace
                 uint64_t startNs = os::MonotonicNs();
                 bool warned = false;
                 static int traced = 0;
-                bool trace = std::getenv("LP2_GPU_TRACE") && traced < 400;
+                bool trace = std::getenv("EL_GPU_TRACE") && traced < 400;
                 uint32_t dev = s_interruptUser.load();
                 uint32_t here = r.base + (start - 1) * 4;
                 uint32_t v0 = (info & 0x10) ? GpuLoad(mem, poll & 3) : Reg(poll & 0xFFFF);
@@ -731,7 +731,7 @@ namespace
                 uint32_t addr = Ld32(ring + ((pos + 1) % sizeDwords) * 4), size = Ld32(ring + ((pos + 2) % sizeDwords) * 4) & 0xFFFFF;
                 if (uint32_t g = GpuAddr(addr))
                 {
-                    if (std::getenv("LP2_GPU_TRACE"))
+                    if (std::getenv("EL_GPU_TRACE"))
                         s_ibPrint.emplace((uint64_t(g) << 32) | size, HashIb(g, size));
                     s_ibSeen[g] = { { Ld32(g), Ld32(g + 4), Ld32(g + 8), Ld32(g + 12) }, os::MonotonicNs(), pos };
                 }
@@ -818,13 +818,13 @@ constexpr uint32_t kPm4XeSwap = 0x64;
 
 // Every 10 s: the frame rate the game actually reached, its slowest frame and
 // how many frames took longer than the target, so a slow stretch shows up in
-// lostplanet2.log (on any PC) without an overlay.
+// eatlead.log (on any PC) without an overlay.
 #if GAME_FNC
-namespace lp2::fnc { void FrameTick(); }
+namespace el::fnc { void FrameTick(); }
 #endif
 
 #if GAME_FR || GAME_LP2
-namespace lp2::prompts { void OnFrame(); }
+namespace el::prompts { void OnFrame(); }
 #endif
 
 // Frame pacing over the last stretch: how far apart the frames were, in whole
@@ -842,7 +842,7 @@ static void LogPacing(uint32_t (&gameBins)[64])
     for (int w = 0; w < 3 && have; w++)
     {
         uint32_t now[64];
-        have = lp2::renderer::PacingBins(w, now);
+        have = el::renderer::PacingBins(w, now);
         for (int i = 0; have && i < 64; i++)
         {
             bins[w + 1][i] = now[i] - before[w][i];
@@ -875,19 +875,19 @@ static void LogPacing(uint32_t (&gameBins)[64])
 }
 
 #if GAME_JWSH
-namespace lp2 { void VideoPoll(); }
+namespace el { void VideoPoll(); }
 #endif
 
 static void NotePerformance()
 {
 #if GAME_JWSH
-    lp2::VideoPoll();   // movies at 30 FPS while one plays (kernel/fs.cpp)
+    el::VideoPoll();   // movies at 30 FPS while one plays (kernel/fs.cpp)
 #endif
 #if GAME_FR || GAME_LP2
-    lp2::prompts::OnFrame();   // button icons follow the input device
+    el::prompts::OnFrame();   // button icons follow the input device
 #endif
 #if GAME_FNC
-    lp2::fnc::FrameTick();
+    el::fnc::FrameTick();
 #endif
     using clock = std::chrono::steady_clock;
     static clock::time_point start, last;
@@ -904,13 +904,13 @@ static void NotePerformance()
     last = now;
     frames++;
     static uint32_t gameBins[64];   // the game's own frames (VdSwap), 1 ms bins
-    int fps = lp2::options::Fps();
+    int fps = el::options::Fps();
     static int fpsBefore = fps;
     if (fps != fpsBefore)           // a new frame rate: measure it on its own
     {
         fpsBefore = fps;
         LogPacing(gameBins);        // closes the counters of the rate before
-        lp2::options::GameSpeed();
+        el::options::GameSpeed();
         start = now;
         frames = 1;
         over = 0;
@@ -927,16 +927,16 @@ static void NotePerformance()
     if (span >= 10.0)
     {
         static uint32_t earlyBefore = 0;
-        uint32_t early = lp2::renderer::EarlyVblanks();
+        uint32_t early = el::renderer::EarlyVblanks();
         Log("Performance: %.0f fps average (target %d), slowest frame %.1f ms, %u of %u frames late, %u sent early",
             (frames - 1) / span, fps, worst, over, frames - 1, early - earlyBefore);
         earlyBefore = early;
-        if (double speed = lp2::options::GameSpeed())
+        if (double speed = el::options::GameSpeed())
             Log("   Game clock: %.2f%% of real time", speed * 100);
         // Where the GPU's time went in those frames (Direct3D 12).
         static uint64_t gpuBefore[8] = {}, gpuFramesBefore = 0;
         uint64_t gpu[8], gpuFrames;
-        if (lp2::renderer::GpuTimes(gpu, gpuFrames) && gpuFrames > gpuFramesBefore)
+        if (el::renderer::GpuTimes(gpu, gpuFrames) && gpuFrames > gpuFramesBefore)
         {
             double n = double(gpuFrames - gpuFramesBefore), ms[8], busy = 0;
             for (int i = 0; i < 8; i++)
@@ -952,7 +952,7 @@ static void NotePerformance()
                 "submissions %.2f",
                 busy, ms[0], ms[1], ms[2] + ms[7], ms[7], ms[2], ms[3], ms[4], ms[5], ms[6]);
             uint64_t vramUsed, vramBudget, sysUsed, privUsed;
-            if (lp2::renderer::VideoMemory(vramUsed, vramBudget, sysUsed, privUsed))
+            if (el::renderer::VideoMemory(vramUsed, vramBudget, sysUsed, privUsed))
                 Log("   Video memory: %llu MB used of %llu MB available%s; GPU data in system memory %llu MB; "
                     "process private memory %llu MB", (unsigned long long)vramUsed, (unsigned long long)vramBudget,
                     vramUsed > vramBudget ? " - OVER BUDGET (expect stutter)" : "", (unsigned long long)sysUsed,
@@ -966,14 +966,14 @@ static void NotePerformance()
     }
 }
 
-namespace lp2 { extern std::atomic<uint16_t> g_guestPadButtons; }
+namespace el { extern std::atomic<uint16_t> g_guestPadButtons; }
 extern "C" void __imp__sub_828D5BD0(PPCContext& ctx, uint8_t* base);
 
 // Pause menu: holding Back (Backspace) quits to desktop; the overlay shows a
 // hint and the hold's progress. GameStateUtil::IsPauseMenuActive (sub_828D5BD0)
 // compares the top of the game state stack with the pause state; it reads two
 // globals, checked here first so it's never called before the game set them up.
-namespace lp2 { bool MoviePlaying(); void MemoryDumpPoll(); }
+namespace el { bool MoviePlaying(); void MemoryDumpPoll(); }
 
 static void UpdatePauseQuit(PPCContext& ctx)
 {
@@ -1059,8 +1059,8 @@ static void UpdatePauseQuit(PPCContext& ctx)
 }
 
 #if GAME_DS
-namespace lp2::cheats { void ApplyCheats(); }
-namespace lp2::gamesettings { void ApplyGameSettings(); }
+namespace el::cheats { void ApplyCheats(); }
+namespace el::gamesettings { void ApplyGameSettings(); }
 #endif
 
 GUEST_IMPORT(VdSwap)
@@ -1103,10 +1103,10 @@ GUEST_IMPORT(VdSwap)
     if (renderer::Enabled())
         UpdatePauseQuit(ctx);
     // F3: a full memory dump (memdump.cpp), taken here between frames.
-    lp2::MemoryDumpPoll();
-    // LP2_DUMP_MEMORY_AT=<seconds>:<file>: the 512 MB of physical memory once
+    el::MemoryDumpPoll();
+    // EL_DUMP_MEMORY_AT=<seconds>:<file>: the 512 MB of physical memory once
     // (diagnostics: finding resource names in what the game has loaded).
-    if (static const char* dump = std::getenv("LP2_DUMP_MEMORY_AT"); dump && *dump)
+    if (static const char* dump = std::getenv("EL_DUMP_MEMORY_AT"); dump && *dump)
     {
         static bool done = false;
         static const auto start = std::chrono::steady_clock::now();
@@ -1136,7 +1136,7 @@ GUEST_IMPORT(VdSwap)
     Ret(ctx, 0);
 }
 
-uint64_t lp2::PresentedFrameCount() { return s_swaps.load(); }
+uint64_t el::PresentedFrameCount() { return s_swaps.load(); }
 
 // VdGetSystemCommandBuffer(u32* p0, u32* p1): the title only checks for non-null
 // results. (Values as in Xenia.)
@@ -1186,7 +1186,7 @@ GUEST_IMPORT(VdInitializeScalerCommandBuffer)
     Ret(ctx, count);
 }
 
-namespace lp2::renderer_host
+namespace el::renderer_host
 {
     // WAIT_REG_MEM on a register: mirror the title's MMIO writes now.
     void RequestRegisterSync() { os::SignalWake(s_kick); }

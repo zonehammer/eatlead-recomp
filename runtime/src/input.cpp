@@ -25,7 +25,7 @@
 #include <windows.h>
 #include <xinput.h>
 #endif
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <thread>
@@ -37,10 +37,10 @@
 // Without SDL, or if it fails to start, XInput pads (Xbox-compatible only).
 //
 // Pad 0 is the union of: the first controller, the keyboard
-// (Windows, keybinds.h and lostplanet2.ini key_*) and LP2_AUTOPRESS (any platform), so the game can be
+// (Windows, keybinds.h and eatlead.ini key_*) and EL_AUTOPRESS (any platform), so the game can be
 // driven with no controller attached and in automated test runs.
 //
-// LP2_AUTOPRESS: a script of steps, run in turn from LP2_AUTOPRESS_DELAY seconds
+// EL_AUTOPRESS: a script of steps, run in turn from EL_AUTOPRESS_DELAY seconds
 // after launch (default 50, i.e. after the intro videos), repeated forever
 // unless it ends with EXIT. Steps, separated by commas:
 //   A, START, ...       tap the button (held 0.2 s; the step takes 2 s); A+B taps both
@@ -60,14 +60,14 @@
 //   EXIT                quit cleanly (logs "Autopress: script finished")
 // tools/soak_test.py uses this to play through the menus and the first level.
 //
-// LP2_RECORD_INPUT=<file> records controller 0 (pads, keyboard and mouse, as the
-// game sees them) to a file; LP2_REPLAY=<file> plays such a recording back, at
+// EL_RECORD_INPUT=<file> records controller 0 (pads, keyboard and mouse, as the
+// game sees them) to a file; EL_REPLAY=<file> plays such a recording back, at
 // the same times after launch (tools/soak_test.py --record).
 
-// LP2_AUTOPRESS MOUSE steps, for TakeLookDelta.
+// EL_AUTOPRESS MOUSE steps, for TakeLookDelta.
 static std::atomic<int> s_testMouseX{ 0 }, s_testMouseY{ 0 };
 
-namespace lp2
+namespace el
 {
     void RequestMemoryDump();   // memdump.cpp
     namespace
@@ -126,10 +126,10 @@ namespace lp2
 
             AutoPress()
             {
-                const char* env = std::getenv("LP2_AUTOPRESS");
+                const char* env = std::getenv("EL_AUTOPRESS");
                 if (!env || !*env)
                     return;
-                if (const char* d = std::getenv("LP2_AUTOPRESS_DELAY"))
+                if (const char* d = std::getenv("EL_AUTOPRESS_DELAY"))
                     delay = std::atof(d);
                 std::string s(env);
                 for (auto& c : s) c = char(std::toupper((unsigned char)c));
@@ -197,7 +197,7 @@ namespace lp2
                         ok = Button(part[0], step.bits, step.trigger);
                     if (!ok)
                     {
-                        Log("Input: LP2_AUTOPRESS step \"%s\" not understood; skipped", tok.c_str());
+                        Log("Input: EL_AUTOPRESS step \"%s\" not understood; skipped", tok.c_str());
                         continue;
                     }
                     if (step.kind == Kind::Exit)
@@ -205,7 +205,7 @@ namespace lp2
                     total += step.seconds;
                     steps.push_back(step);
                 }
-                Log("Input: LP2_AUTOPRESS with %zu steps (%.0f s), starting after %.0f s%s", steps.size(), total, delay,
+                Log("Input: EL_AUTOPRESS with %zu steps (%.0f s), starting after %.0f s%s", steps.size(), total, delay,
                     once ? ", then exiting" : "");
             }
 
@@ -300,7 +300,7 @@ namespace lp2
         std::atomic<uint16_t> s_scriptButtons{ 0 };   // what the script holds now
         std::atomic<int16_t> s_scriptLx{ 0 }, s_scriptLy{ 0 };
 
-        // ---- Recording and replay (LP2_RECORD_INPUT / LP2_REPLAY) ----
+        // ---- Recording and replay (EL_RECORD_INPUT / EL_REPLAY) ----
         // One line per change: seconds since launch, buttons (hex), LT, RT, LX, LY, RX, RY.
         struct InputEvent { double t; uint16_t buttons; uint8_t lt, rt; int16_t lx, ly, rx, ry; };
 
@@ -316,7 +316,7 @@ namespace lp2
             std::mutex lock;
             Recorder()
             {
-                const char* path = std::getenv("LP2_RECORD_INPUT");
+                const char* path = std::getenv("EL_RECORD_INPUT");
                 if (!path || !*path)
                     return;
                 file = std::fopen(path, "w");
@@ -352,7 +352,7 @@ namespace lp2
             std::vector<InputEvent> events;
             Replay()
             {
-                const char* path = std::getenv("LP2_REPLAY");
+                const char* path = std::getenv("EL_REPLAY");
                 if (!path || !*path)
                     return;
                 if (std::FILE* f = std::fopen(path, "r"))
@@ -381,10 +381,10 @@ namespace lp2
                 if (events.empty())
                     return;
                 double t = SinceStart();
-                // LP2_REPLAY_STAY=1: at the end, control goes back to the player
+                // EL_REPLAY_STAY=1: at the end, control goes back to the player
                 // (a recording that gets you somewhere, e.g. a fight to test).
                 static const bool stay = [] {
-                    const char* v = std::getenv("LP2_REPLAY_STAY");
+                    const char* v = std::getenv("EL_REPLAY_STAY");
                     return v && v[0] == '1';
                 }();
                 if (stay && t > events.back().t + 0.5)
@@ -423,7 +423,7 @@ namespace lp2
         };
         enum { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kTriggerL = 10, kTriggerR = 11 };
 
-        // Parsed bindings, rebuilt when lostplanet2.ini / the overlay changes one.
+        // Parsed bindings, rebuilt when eatlead.ini / the overlay changes one.
         std::vector<int> s_keys[keybinds::kActionCount];
         int s_keysVersion = -1;
 
@@ -694,10 +694,10 @@ namespace lp2
                 ly = int16_t(my * 32767 * scale);
             }
             MouseAim(rx, ry, b, lt, rt);
-            // Diagnostic keys (F3, F7-F10) only with LP2_DEBUG_KEYS=1: a player
+            // Diagnostic keys (F3, F7-F10) only with EL_DEBUG_KEYS=1: a player
             // pressing one by accident gets a memory dump, a burst of frames or a
             // camera scan that drives the right stick.
-            static const bool s_debugKeys = std::getenv("LP2_DEBUG_KEYS") != nullptr;
+            static const bool s_debugKeys = std::getenv("EL_DEBUG_KEYS") != nullptr;
             // F9: trace the next two frames' draws to xenia_gpu.log.
             static bool f9 = false;
             bool f9Now = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
@@ -791,7 +791,7 @@ namespace lp2
             Log("Input: pressed %s%s", names.c_str(), logged == 300 ? " (further presses not logged)" : "");
         }
 
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         // ---- SDL backend: one thread owns SDL (init, events, reads, rumble) ----
         struct SdlSlot
         {
@@ -1024,7 +1024,7 @@ namespace lp2
 
     bool PlayStationControllerConnected()
     {
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);
@@ -1039,7 +1039,7 @@ namespace lp2
     std::vector<std::string> ConnectedControllers()
     {
         std::vector<std::string> out;
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);
@@ -1131,13 +1131,13 @@ namespace lp2
         {
             static std::once_flag once;
             std::call_once(once, [] {
-                if (std::getenv("LP2_NO_RAW_MOUSE"))
+                if (std::getenv("EL_NO_RAW_MOUSE"))
                     return;
                 std::thread([] {
                     WNDCLASSW wc{};
                     wc.lpfnWndProc = RawWndProc;
                     wc.hInstance = GetModuleHandleW(nullptr);
-                    wc.lpszClassName = L"Lp2RawMouse";
+                    wc.lpszClassName = L"ElRawMouse";
                     RegisterClassW(&wc);
                     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
                     RAWINPUTDEVICE rid{ 0x01, 0x02, RIDEV_INPUTSINK, hwnd };   // generic desktop / mouse
@@ -1197,10 +1197,10 @@ namespace lp2
 #endif
     }
 
-    // LP2_PADS_ALL=1 (diagnostics): controllers 2-4 read as connected and at rest.
+    // EL_PADS_ALL=1 (diagnostics): controllers 2-4 read as connected and at rest.
     static bool AllPadsConnected()
     {
-        static const bool on = std::getenv("LP2_PADS_ALL") != nullptr;
+        static const bool on = std::getenv("EL_PADS_ALL") != nullptr;
         return on;
     }
 
@@ -1210,7 +1210,7 @@ namespace lp2
         static uint32_t s_active = 0;
         static uint32_t s_lastPacket[4] = {};
         static bool s_seen[4] = {};
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);
@@ -1292,7 +1292,7 @@ namespace lp2
         if (user != 0)
             return connected;   // players 2-4: unplugged (one player)
         uint32_t pad = ActivePad();
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         bool viaSdl = SdlReady();
         if (viaSdl)
         {
@@ -1416,7 +1416,7 @@ namespace lp2
     bool OverlayPadState(HostPadState& out)
     {
         out = {};
-        if (s_scriptRunning)   // LP2_AUTOPRESS drives the menu alone, so a test run is repeatable
+        if (s_scriptRunning)   // EL_AUTOPRESS drives the menu alone, so a test run is repeatable
         {
             out.buttons = s_scriptButtons;
             out.lx = s_scriptLx;
@@ -1435,7 +1435,7 @@ namespace lp2
             pick(out.rx, s.rx);
             pick(out.ry, s.ry);
         };
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);
@@ -1471,7 +1471,7 @@ namespace lp2
         if (user != 0)
             return false;   // one player
         user = ActivePad();   // rumble the controller in use
-#if LP2_HAVE_SDL
+#if EL_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);

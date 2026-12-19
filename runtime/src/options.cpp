@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace lp2::options
+namespace el::options
 {
     namespace
     {
@@ -37,23 +37,23 @@ namespace lp2::options
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
         std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_infiniteEnergy{ 0 }, s_infiniteGauge{ 0 }, s_oneHitKills{ 0 }, s_infiniteTequila{ 0 }, s_fastBombs{ 0 }, s_cameraFov{ kGameCameraFov }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_screenFilter{ 0 }, s_screenFilterStrength{ 100 };
-        // lostplanet2.ini lives next to the exe, where the launcher edits it - not in
+        // eatlead.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
         // launcher settings "not saving"). An older copy in the current folder
         // is taken over once if there's none next to the exe yet.
         const char* IniFile()
         {
             static const std::string path = [] {
-                std::string dir = lp2::os::ExeDir();
-                std::string next = dir + "lostplanet2.ini";
+                std::string dir = el::os::ExeDir();
+                std::string next = dir + "eatlead.ini";
                 if (dir.empty())
-                    return std::string("lostplanet2.ini");
+                    return std::string("eatlead.ini");
                 if (FILE* f = std::fopen(next.c_str(), "r"))
                 {
                     std::fclose(f);
                     return next;
                 }
-                if (FILE* in = std::fopen("lostplanet2.ini", "rb"))
+                if (FILE* in = std::fopen("eatlead.ini", "rb"))
                 {
                     if (FILE* out = std::fopen(next.c_str(), "wb"))
                     {
@@ -148,11 +148,11 @@ namespace lp2::options
             // aims at the display's exact rate (39.96 FPS at 119.88 Hz), a
             // hair faster so a frame is always waiting: at a plain 40 the
             // screen would fall a frame behind every 25 s.
-            // LP2_PRESENT_INTERVAL=0..8 forces the interval (a test).
+            // EL_PRESENT_INTERVAL=0..8 forces the interval (a test).
             uint32_t interval = 0;
             float paced = 0;
             double hz = os::DisplayRefreshRateExact();
-            if (const char* v = std::getenv("LP2_PRESENT_INTERVAL"))
+            if (const char* v = std::getenv("EL_PRESENT_INTERVAL"))
                 interval = uint32_t(std::clamp(std::atoi(v), 0, 8));
             else if (s_vsyncRunning && fps > 0)
             {
@@ -179,7 +179,7 @@ namespace lp2::options
 
     static void WriteTo(FILE* f)
     {
-        std::fprintf(f, "# Lost Planet 2 Recomp options (F1 in game opens the settings overlay)\n");
+        std::fprintf(f, "# Eat Lead Recomp options (F1 in game opens the settings overlay)\n");
         std::fprintf(f, "# fps: 30 (the game's own) up to 360, or 0 = match the monitor's refresh rate - F6 cycles in game\n");
         std::fprintf(f, "fps = %d\n", s_fps.load());
         std::fprintf(f, "# resolution_scale: 1 = 720p (the game's own), 2 = 1440p, 3 = 2160p (4K); needs a restart\n");
@@ -361,7 +361,7 @@ namespace lp2::options
 
     namespace
     {
-        std::string s_defaults;   // the options as written before lostplanet2.ini is read
+        std::string s_defaults;   // the options as written before eatlead.ini is read
 
         std::string WrittenText()
         {
@@ -455,7 +455,7 @@ namespace lp2::options
         FILE* f = std::fopen(kFile, "r");
         if (!f)
         {
-            // First start (no lostplanet2.ini): resolution and anti-aliasing to suit the
+            // First start (no eatlead.ini): resolution and anti-aliasing to suit the
             // graphics card instead of 720p for everyone.
             gpu_info::Info gpu = gpu_info::Query();
             gpu_info::Recommended r = gpu_info::Recommend(gpu);
@@ -598,12 +598,12 @@ namespace lp2::options
         }
 #if !GAME_WET
         // Settings that only do something in WET (its game hooks, shaders and
-        // textures): off, whatever an older lostplanet2.ini says. Direct / native
+        // textures): off, whatever an older eatlead.ini says. Direct / native
         // mouse look would take the mouse away from the right stick with no
         // hook to give it to.
         s_mouseDirect = false;
 #if !(GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2)
-        s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; Lost Planet 2: lp2_mouselook.cpp
+        s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; Eat Lead: lp2_mouselook.cpp
 #endif
         s_musicMode = 0;
 #if !GAME_FR
@@ -620,16 +620,16 @@ namespace lp2::options
         s_rov = false;
         s_gpuWait = false;
 #endif
-        if (const char* v = std::getenv("LP2_FPS"))
+        if (const char* v = std::getenv("EL_FPS"))
             s_fps = Valid(std::atoi(v));
-        if (const char* v = std::getenv("LP2_RES_SCALE"))
+        if (const char* v = std::getenv("EL_RES_SCALE"))
             s_scale = Clamp(std::atoi(v), 1, 3);
         s_scaleRunning = s_scale;
         s_vsyncRunning = s_vsync != 0;
         renderer::SetResolutionScale(uint32_t(s_scale));
-        if (const char* v = std::getenv("LP2_GPU_WAIT"))
+        if (const char* v = std::getenv("EL_GPU_WAIT"))
             s_gpuWait = std::atoi(v) != 0;
-        if (const char* v = std::getenv("LP2_ADAPTIVE_WATCH"))
+        if (const char* v = std::getenv("EL_ADAPTIVE_WATCH"))
             s_adaptiveWatch = std::atoi(v) != 0;
 #if GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2
         // Fight Night and Fracture: always off, and not offered. Skipping
@@ -667,7 +667,7 @@ namespace lp2::options
         Log("Options: screen filter %d at %d%%", s_screenFilter.load(), s_screenFilterStrength.load());
         Save();
     }
-    bool VideoMode() { return GAME_JWSH || s_videoMode != 0; }   // Lost Planet 2: always (no option), as NeverDead
+    bool VideoMode() { return GAME_JWSH || s_videoMode != 0; }   // Eat Lead: always (no option), as NeverDead
     bool CutsceneFps30() { return s_cutsceneFps != 0; }
     void SetCutsceneFps30(bool v)
     {
@@ -732,8 +732,8 @@ namespace lp2::options
     bool MouseNative() { return s_mouseNative.load(std::memory_order_relaxed) != 0; }
     bool SkipIntro()
     {
-        // The soak test's recordings and script expect the movies (LP2_NO_SKIP_INTRO).
-        static const bool forcedOff = std::getenv("LP2_NO_SKIP_INTRO") != nullptr;
+        // The soak test's recordings and script expect the movies (EL_NO_SKIP_INTRO).
+        static const bool forcedOff = std::getenv("EL_NO_SKIP_INTRO") != nullptr;
         return !forcedOff && s_skipIntro.load(std::memory_order_relaxed) != 0;
     }
     void SetSkipIntro(bool v) { s_skipIntro = v; Save(); }
@@ -888,21 +888,21 @@ namespace lp2::options
     void SetShowFps(bool v) { s_showFps = v; Save(); }
 }
 
-// Midasm hook (config/LP2_config.toml): the present interval D3D's Present has
+// Midasm hook (config/EL_config.toml): the present interval D3D's Present has
 // just chosen, in vblanks per frame. The game runs at 2 (30 FPS).
 void FrPresentIntervalHook(PPCRegister& r11)
 {
-    if (r11.u32 == 2 && lp2::options::Fps() > 30)
+    if (r11.u32 == 2 && el::options::Fps() > 30)
         r11.u64 = 1;
 }
 
-// Effect switches (config/LP2_config.toml, after the original instruction).
+// Effect switches (config/EL_config.toml, after the original instruction).
 // Motion blur: the patch loads the strength from a field that is zero instead.
 void FrMotionBlurHook(PPCRegister& r9, PPCRegister& f31)
 {
-    if (!lp2::options::MotionBlur())
+    if (!el::options::MotionBlur())
     {
-        uint8_t* base = lp2::g_mem.base;
+        uint8_t* base = el::g_mem.base;
         uint32_t bits = PPC_LOAD_U32(r9.u32 + 10912);
         float value;
         std::memcpy(&value, &bits, sizeof(value));
@@ -912,22 +912,22 @@ void FrMotionBlurHook(PPCRegister& r9, PPCRegister& f31)
 
 void FrDepthOfFieldHook(PPCRegister& r11)
 {
-    if (!lp2::options::DepthOfField())
+    if (!el::options::DepthOfField())
         r11.u64 = 0;
 }
 
 void FrCameraShakeHook(PPCRegister& r3, PPCRegister& r10)
 {
-    if (!lp2::options::CameraShake())
+    if (!el::options::CameraShake())
     {
-        uint8_t* base = lp2::g_mem.base;
+        uint8_t* base = el::g_mem.base;
         PPC_STORE_U8(r3.u32 + 21, r10.u8);
     }
 }
 
 void FrFilmShakeHook(PPCRegister& r10)
 {
-    if (!lp2::options::CameraShake())
+    if (!el::options::CameraShake())
         r10.u64 = 0;
 }
 
@@ -942,32 +942,32 @@ PPC_FUNC(sub_82C32BF8)
     // GameStateUtil::IsCutsceneActive (sub_828D5AE0): the top game state is
     // GSCutscene. Real-time cutscenes are timed for 30 FPS: their speech
     // drifts out of sync at higher frame rates, so they run at 30 (as videos do).
-    if (lp2::options::CutsceneFps30())
+    if (el::options::CutsceneFps30())
     {
         PPCContext saved = ctx;
         __imp__sub_828D5AE0(ctx, base);
         bool active = ctx.r3.u32 != 0;
         ctx = saved;
-        lp2::options::SetInCutscene(active);
+        el::options::SetInCutscene(active);
     }
     static uint64_t calls = 0;
     static int lastHalved = -1;
     // Photo mode (F5): starts / stops here on the game thread and freezes time.
-    if (double step = lp2::photo::GameTick(ctx, base, ctx.f1.f64); lp2::photo::Active())
+    if (double step = el::photo::GameTick(ctx, base, ctx.f1.f64); el::photo::Active())
     {
         ctx.f1.f64 = step;
         __imp__sub_82C32BF8(ctx, base);
         return;
     }
     double dt = ctx.f1.f64;
-    int fps = lp2::options::Fps();
+    int fps = el::options::Fps();
     bool scale = fps > 30 && dt > 1.0 / 30.0 - 1e-4 && dt < 1.0 / 30.0 + 1e-4;
     if (scale)
         ctx.f1.f64 = 1.0 / fps;
     // Diagnostics: the first steps, every change, and one a minute.
     int state = scale ? fps : 30;
     if (calls++ < 3 || state != lastHalved || calls % 3600 == 0)
-        lp2::Log("World update: step %.6f s%s", ctx.f1.f64, scale ? " (scaled for the frame rate option)" : "");
+        el::Log("World update: step %.6f s%s", ctx.f1.f64, scale ? " (scaled for the frame rate option)" : "");
     lastHalved = state;
     __imp__sub_82C32BF8(ctx, base);
 }

@@ -20,7 +20,7 @@
 #include <chrono>
 #include <random>
 
-using namespace lp2;
+using namespace el;
 
 // ---------------------------------------------------------------------------
 // Video. Mode: 1280x720p60 widescreen.
@@ -68,7 +68,7 @@ GUEST_IMPORT(VdGetCurrentDisplayInformation)
 }
 
 #if GAME_DS
-namespace lp2::gamesettings { void ApplyAtStartup(); }
+namespace el::gamesettings { void ApplyAtStartup(); }
 #endif
 GUEST_IMPORT(VdInitializeEngines)
 {
@@ -272,8 +272,8 @@ GUEST_IMPORT(XAudioSubmitRenderDriverFrame)
 {
     if (apu::Output* out = OutputForDriver(Arg(ctx, 0)))
         apu::SubmitFrame(out, Arg(ctx, 1));
-    // LP2_AUDIO_DEBUG: log the loudest sample of the mix every ~5 s.
-    static const bool debug = std::getenv("LP2_AUDIO_DEBUG") != nullptr;
+    // EL_AUDIO_DEBUG: log the loudest sample of the mix every ~5 s.
+    static const bool debug = std::getenv("EL_AUDIO_DEBUG") != nullptr;
     if (debug)
     {
         static uint32_t frames = 0;

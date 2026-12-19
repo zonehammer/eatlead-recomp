@@ -6,7 +6,7 @@
 #include <mutex>
 #include <utility>
 
-namespace lp2::textentry
+namespace el::textentry
 {
     static std::mutex s_lock;
     static Request s_request;

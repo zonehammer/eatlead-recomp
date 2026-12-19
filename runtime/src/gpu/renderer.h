@@ -6,9 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace lp2::renderer
+namespace el::renderer
 {
-    // True if the renderer was built in and not disabled (LP2_RENDERER=0).
+    // True if the renderer was built in and not disabled (EL_RENDERER=0).
     bool Enabled();
 
     // Creates the Vulkan device, Xenia's graphics system and its command processor.
@@ -80,14 +80,14 @@ namespace lp2::renderer
     // Pause menu "hold Back to quit" hint: < 0 hidden (not paused), else how far
     // the hold has got (0..1). Any thread.
     void SetQuitHold(float progress);
-    // Saves the game's next frame (without the overlay) to screenshots\LP2_<date>_<time>.png (F12).
+    // Saves the game's next frame (without the overlay) to screenshots\EL_<date>_<time>.png (F12).
     void SaveScreenshot();
     // Makes sure the overlay exists to draw something new (photo mode, a message); any thread.
     void RefreshOverlay();
 }
 
 // Provided by the kernel for the renderer's threads.
-namespace lp2::renderer_host
+namespace el::renderer_host
 {
     // The GPU wrote a fence or similar (gpu_wait.cpp wakes the render thread).
     void GpuProgress();

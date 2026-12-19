@@ -1,0 +1,7 @@
+// EatLeadRecomp.exe's icon; Xenia's window class loads MAINICON.
+MAINICON ICON "../launcher/game.ico"
+
+// Version info (Properties > Details).
+#define EL_VI_DESCRIPTION "Eat Lead Recompiled"
+#define EL_VI_FILENAME    "EatLeadRecomp.exe"
+#include "../launcher/versioninfo.rc"

@@ -1,7 +1,7 @@
 #pragma once
 #include <filesystem>
 
-namespace lp2
+namespace el
 {
     // gameDir: the extracted disc (read-only). hddDir: writable save/cache storage.
     void InitFileSystem(const std::filesystem::path& gameDir, const std::filesystem::path& hddDir);

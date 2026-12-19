@@ -6,7 +6,7 @@
 
 #include <thread>
 
-namespace lp2
+namespace el
 {
     static uint64_t s_timebaseStartNs = 0;
     static uint32_t s_timeStampBundle = 0;
@@ -103,10 +103,10 @@ namespace lp2
     }
 }
 
-// The Xbox 360's timebase (mftb), see runtime/include/lp2_ppc_hooks.h. The kernel calls
-// it 50 MHz, but it runs at 49.875: Lost Planet 2 corrects for that (it multiplies
+// The Xbox 360's timebase (mftb), see runtime/include/el_ppc_hooks.h. The kernel calls
+// it 50 MHz, but it runs at 49.875: Eat Lead corrects for that (it multiplies
 // KeQueryPerformanceFrequency by 0.9975), so at a full 50 its clock was 0.25% fast.
 uint64_t FrQueryTimebase()
 {
-    return (lp2::os::MonotonicNs() - lp2::s_timebaseStartNs) * 399 / 8000;
+    return (el::os::MonotonicNs() - el::s_timebaseStartNs) * 399 / 8000;
 }

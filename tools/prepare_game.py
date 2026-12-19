@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Extract your Lost Planet 2 disc image into game/extracted/ and sanity-check it.
+"""Extract your Eat Lead disc image into game/extracted/ and sanity-check it.
 
-Usage:  python tools/prepare_game.py "path/to/Lost Planet 2 (USA, Europe).iso"
+Usage:  python tools/prepare_game.py "path/to/Eat Lead (USA, Europe).iso"
         python tools/prepare_game.py "path/to/an already extracted disc folder"
 
 A folder is copied (it must contain default.xex, at the top or one or two levels
@@ -11,7 +11,7 @@ import os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import xdvdfs_extract as xd
 
-EXPECTED_TITLE_ID = 0x434307ED
+EXPECTED_TITLE_ID = 0x445007EB
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "game", "extracted")
 
@@ -30,7 +30,7 @@ def copy_folder(src):
     src = find_xex_folder(os.path.abspath(src))
     if not src:
         sys.exit("No default.xex in that folder (or one or two levels below it). Choose the folder of your "
-                 "extracted Lost Planet 2 disc: the one with default.xex and resources")
+                 "extracted Eat Lead disc: the one with default.xex and resources")
     if os.path.abspath(src) == os.path.abspath(OUT):
         print("   already in place")
         return
@@ -118,10 +118,10 @@ def check_xex():
     hdr = {k: v for k, v in (struct.unpack_from(">II", xex, 24 + i * 8) for i in range(n))}
     tid, = struct.unpack_from(">I", xex, hdr[0x40006] + 12)
     if tid != EXPECTED_TITLE_ID:
-        print(f"WARNING: title ID {tid:08X} is not Lost Planet 2 ({EXPECTED_TITLE_ID:08X}); "
+        print(f"WARNING: title ID {tid:08X} is not Eat Lead ({EXPECTED_TITLE_ID:08X}); "
               "the config's addresses will not match.")
     else:
-        print(f"OK: Lost Planet 2 (title {tid:08X}) extracted to {OUT}")
+        print(f"OK: Eat Lead (title {tid:08X}) extracted to {OUT}")
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,4 @@
-// Lost Planet 2: the game's own frame clock.
+// Eat Lead: the game's own frame clock.
 //
 // The engine's frame timer (sub_82B0FFA0 on its main object, once a frame) measures the
 // real time since the last frame and gives every system a step in frames of mFps:
@@ -24,7 +24,7 @@ namespace
     std::atomic<double> s_gameSeconds{ 0 }, s_realSeconds{ 0 };
 }
 
-namespace lp2::options
+namespace el::options
 {
     double GameSpeed()
     {
@@ -44,7 +44,7 @@ PPC_FUNC(sub_82B0FFA0)
         return double(v);
     };
     static uint64_t last = 0;   // game thread only
-    uint64_t now = lp2::os::MonotonicNs();
+    uint64_t now = el::os::MonotonicNs();
     double fps = f(64), speed = f(124);
     if (last && fps > 0 && speed > 0)
     {
@@ -59,10 +59,10 @@ PPC_FUNC(sub_82B0FFA0)
     {
         count++;
         std::memcpy(logged, values, sizeof(values));
-        lp2::Log("Game timer: %.0f steps a second, at most %.0f FPS, step border %.2f, limit %.2f, speed %.2f (fixed step %u)",
+        el::Log("Game timer: %.0f steps a second, at most %.0f FPS, step border %.2f, limit %.2f, speed %.2f (fixed step %u)",
                  fps, values[1], values[2], values[3], speed, PPC_LOAD_U8(timer + 72));
     }
 }
 #else
-namespace lp2::options { double GameSpeed() { return 0; } }
+namespace el::options { double GameSpeed() { return 0; } }
 #endif

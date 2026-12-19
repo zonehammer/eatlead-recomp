@@ -1,7 +1,7 @@
-// Without Xenia (LP2_RENDERER=OFF): silent XMA decoding, no audio output.
+// Without Xenia (EL_RENDERER=OFF): silent XMA decoding, no audio output.
 #include "apu/apu.h"
 
-namespace lp2::apu
+namespace el::apu
 {
     bool XmaStart(uint8_t*, uint8_t*, uint32_t, uint32_t) { return false; }
     void XmaAllocate(uint32_t) {}

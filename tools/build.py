@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One-command build of Lost Planet 2 Recomp.
+"""One-command build of Eat Lead Recomp.
 
-    python tools/build.py --iso "D:/path/to/Lost Planet 2.iso"      # first time
+    python tools/build.py --iso "D:/path/to/Eat Lead.iso"      # first time
     python tools/build.py                                  # later rebuilds
 
 On Linux (Steam Deck, Bazzite, ...) it builds the Windows game, to run with
@@ -15,7 +15,7 @@ Steps (each skipped when already done):
   3. extract the disc into game/extracted
   4. configure CMake
   5. recompile default.xex into generated/ppc (again whenever config/ changes)
-  6. build build/runtime/LostPlanet2Recomp(.exe) and LostPlanet2Launcher.exe (Windows)
+  6. build build/runtime/EatLeadRecomp(.exe) and EatLeadLauncher.exe (Windows)
 
 Windows without Visual Studio: install Python and Git, then
     pip install cmake ninja
@@ -34,8 +34,8 @@ BUILD = os.path.join(REPO, "build")
 GAME_XEX = os.path.join(REPO, "game", "extracted", "default.xex")
 GENERATED = os.path.join(REPO, "generated", "ppc")
 STAMP = os.path.join(GENERATED, ".config-stamp")
-CONFIG_FILES = [os.path.join(REPO, "config", f) for f in ("LP2_config.toml", "LP2_switch_tables.toml")]
-PATCH = os.path.join(REPO, "patches", "xenonrecomp-lp2.patch")
+CONFIG_FILES = [os.path.join(REPO, "config", f) for f in ("EL_config.toml", "EL_switch_tables.toml")]
+PATCH = os.path.join(REPO, "patches", "xenonrecomp-el.patch")
 
 
 def step(msg):
@@ -156,7 +156,7 @@ def config_fingerprint():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--iso", help="your Lost Planet 2 disc image, or the folder of an already extracted disc "
+    ap.add_argument("--iso", help="your Eat Lead disc image, or the folder of an already extracted disc "
                                   "(only needed the first time)")
     ap.add_argument("--toolchain", choices=["auto", "mingw", "clang-cl"], default="auto",
                     help="auto: clang/clang++ (llvm-mingw on Windows); clang-cl: Visual Studio's Clang")
@@ -204,7 +204,7 @@ def main():
     if not os.path.exists(GAME_XEX):
         if not args.iso:
             sys.exit("\ngame/extracted/default.xex not found. Pass your disc image once:\n"
-                     '    python tools/build.py --iso "path/to/Lost Planet 2.iso"')
+                     '    python tools/build.py --iso "path/to/Eat Lead.iso"')
         run([sys.executable, os.path.join(REPO, "tools", "prepare_game.py"), args.iso])
     else:
         print("   game/extracted present")
@@ -231,8 +231,8 @@ def main():
     step("Building (the first build compiles ~250 MB of generated C++ and takes a while)")
     run(["cmake", "--build", BUILD] + jobs)
 
-    exe = os.path.join(BUILD, "runtime", "LostPlanet2Recomp.exe" if os.name == "nt" else "LostPlanet2Recomp")
-    print(f"\nDone: {exe}\nRun it from the repository folder; it writes lostplanet2.log next to where you run it.")
+    exe = os.path.join(BUILD, "runtime", "EatLeadRecomp.exe" if os.name == "nt" else "EatLeadRecomp")
+    print(f"\nDone: {exe}\nRun it from the repository folder; it writes eatlead.log next to where you run it.")
 
 
 def find_llvm_mingw_linux(arg):
@@ -275,7 +275,7 @@ def main_linux(args):
     print(f"   llvm-mingw: {mingw}")
     host_cc = os.environ.get("CC") or "clang"
     host_cxx = os.environ.get("CXX") or "clang++"
-    host_recomp = args.host_xenonrecomp or os.environ.get("LP2_HOST_XENONRECOMP")
+    host_recomp = args.host_xenonrecomp or os.environ.get("EL_HOST_XENONRECOMP")
     if not host_recomp:
         need(host_cxx.split()[0], "Building the recompiler needs a C++ compiler for this machine: install clang\n"
                                   "(or set CC / CXX), or let tools/setup_linux.py set one up.")
@@ -297,7 +297,7 @@ def main_linux(args):
     if not os.path.exists(GAME_XEX):
         if not args.iso:
             sys.exit("\ngame/extracted/default.xex not found. Pass your disc image once:\n"
-                     '    python3 tools/build.py --iso "path/to/Lost Planet 2.iso"')
+                     '    python3 tools/build.py --iso "path/to/Eat Lead.iso"')
         run([sys.executable, os.path.join(REPO, "tools", "prepare_game.py"), args.iso])
     else:
         print("   game/extracted present")
@@ -306,7 +306,7 @@ def main_linux(args):
         step("Building the recompiler for this machine")
         host_build = os.path.join(BUILD, "host")
         configure = (["cmake", "-S", REPO, "-B", host_build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                      f"-DCMAKE_C_COMPILER={host_cc}", f"-DCMAKE_CXX_COMPILER={host_cxx}", "-DLP2_HOST_TOOLS_ONLY=ON"]
+                      f"-DCMAKE_C_COMPILER={host_cc}", f"-DCMAKE_CXX_COMPILER={host_cxx}", "-DEL_HOST_TOOLS_ONLY=ON"]
                      + [f"-DCMAKE_{k}={os.environ[k]}" for k in ("AR", "RANLIB") if os.environ.get(k)])
         build = ["cmake", "--build", host_build, "--target", "XenonRecomp"]
         run(configure)
@@ -325,7 +325,7 @@ def main_linux(args):
     win_build = os.path.join(BUILD, "windows")
     configure = ["cmake", "-S", REPO, "-B", win_build, "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={build_type}",
                  f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(REPO, 'cmake', 'mingw-cross.cmake')}",
-                 f"-DLLVM_MINGW={mingw}", f"-DLP2_HOST_XENONRECOMP={os.path.abspath(host_recomp)}"]
+                 f"-DLLVM_MINGW={mingw}", f"-DEL_HOST_XENONRECOMP={os.path.abspath(host_recomp)}"]
     step("Configuring the Windows build")
     run(configure)
 
@@ -341,11 +341,11 @@ def main_linux(args):
         print("   generated/ppc is up to date with config/")
 
     step("Building (the first build compiles ~250 MB of generated C++ and takes a while)")
-    run(["cmake", "--build", win_build, "--target", "LostPlanet2Recomp", "LostPlanet2Launcher"] + jobs)
+    run(["cmake", "--build", win_build, "--target", "EatLeadRecomp", "EatLeadLauncher"] + jobs)
 
     out = os.path.join(win_build, "runtime")
-    print(f"\nDone: {os.path.join(out, 'LostPlanet2Launcher.exe')}\n"
-          "Add LostPlanet2Launcher.exe to Steam (Games > Add a Non-Steam Game), then in its Properties > Compatibility\n"
+    print(f"\nDone: {os.path.join(out, 'EatLeadLauncher.exe')}\n"
+          "Add EatLeadLauncher.exe to Steam (Games > Add a Non-Steam Game), then in its Properties > Compatibility\n"
           "tick \"Force the use of a specific Steam Play compatibility tool\" and pick Proton.")
 
 

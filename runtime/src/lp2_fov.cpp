@@ -1,4 +1,4 @@
-// Lost Planet 2: field of view (field_of_view in lostplanet2.ini, horizontal degrees at 16:9).
+// Eat Lead: field of view (field_of_view in eatlead.ini, horizontal degrees at 16:9).
 //
 // The game has no such option. Every camera keeps a vertical angle (+48 mFov, with +36 mFarPlane,
 // +40 mNearPlane and +44 mAspect; names from its property table, sub_8293FD20) and everything that
@@ -55,15 +55,15 @@ namespace
         auto& slot = s_seen[key % 64];
         if (slot.exchange(key, std::memory_order_relaxed) == key || s_lines.fetch_add(1) >= 60)
             return;
-        lp2::Log("FOV: %s camera %08X (vtable %08X) asked from %08X: %.2f vertical, %.2f horizontal%s", kind, camera,
+        el::Log("FOV: %s camera %08X (vtable %08X) asked from %08X: %.2f vertical, %.2f horizontal%s", kind, camera,
                  PPC_LOAD_U32(camera), lr, std::atan(1.0 / y) / kHalfRad,
                  std::atan(1.0 / LoadFloat(base, matrix)) / kHalfRad, widened ? ", before the slider" : "");
     }
 
     void Widen(uint8_t* base, uint32_t matrix)
     {
-        int fov = lp2::options::CameraFov();
-        if (fov == lp2::options::kGameCameraFov)
+        int fov = el::options::CameraFov();
+        if (fov == el::options::kGameCameraFov)
             return;
         float scale = float(kGameTan / std::tan(fov * kHalfRad));
         StoreFloat(base, matrix, LoadFloat(base, matrix) * scale);

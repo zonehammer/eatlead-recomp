@@ -1,6 +1,6 @@
 """Draws the button prompts into assets/hd_textures/<xbox|playstation|keyboard>/.
 
-Lost Planet 2 shows its buttons with small textures (flash/common/Icon_360 for the
+Eat Lead shows its buttons with small textures (flash/common/Icon_360 for the
 menus, PDA_btn_360 for the HUD and the lobby, sq_btn_360 for My Page, id719_360 for
 the tutorial boards), plus "hold Y" labels and the
 coloured buttons to mash. The runtime (prompts.cpp) replaces them by a hash of

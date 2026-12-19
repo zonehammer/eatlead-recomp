@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Turns profile.txt (written by the runtime's F10 / LP2_PROFILE profiler) into
+"""Turns profile.txt (written by the runtime's F10 / EL_PROFILE profiler) into
 a readable report using the linker map.
 
-usage: resolve_profile.py [profile.txt] [build/runtime/LostPlanet2Recomp.map] [--top N]
+usage: resolve_profile.py [profile.txt] [build/runtime/EatLeadRecomp.map] [--top N]
 
 For every thread it lists where samples landed (self), which functions were on
 the stack (inclusive), and the innermost recompiled guest function (sub_XXXXXXXX)
@@ -64,7 +64,7 @@ def main():
         top = int(sys.argv[sys.argv.index("--top") + 1])
         args = [a for a in args if a != str(top)]
     prof = args[0] if args else "profile.txt"
-    mp = args[1] if len(args) > 1 else "build/runtime/LostPlanet2Recomp.map"
+    mp = args[1] if len(args) > 1 else "build/runtime/EatLeadRecomp.map"
     addrs, names = load_map(mp)
     cache = {}
 

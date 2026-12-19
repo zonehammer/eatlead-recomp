@@ -19,7 +19,7 @@
 #include <map>
 #include <mutex>
 
-namespace lp2
+namespace el
 {
     constexpr uint64_t kGuestSize = 0x100000000ull;
 

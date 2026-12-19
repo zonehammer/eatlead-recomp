@@ -6,12 +6,12 @@
 
 struct PPCContext;
 
-namespace lp2
+namespace el
 {
     struct HostPadState;
 }
 
-namespace lp2::photo
+namespace el::photo
 {
     // Photo mode is on: the game's input is held at rest and its time frozen.
     bool Active();

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace lp2
+namespace el
 {
     namespace
     {
@@ -212,7 +212,7 @@ namespace lp2
     std::u16string FormatGuestWide(const std::u16string& fmt, GuestArgs& args) { return Format<char16_t>(fmt, args); }
 }
 
-using namespace lp2;
+using namespace el;
 
 // sprintf(buffer, format, ...)
 GUEST_IMPORT(sprintf)

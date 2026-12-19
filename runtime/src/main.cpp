@@ -1,12 +1,12 @@
-// LostPlanet2Recomp host: boots the recompiled Fracture executable.
+// EatLeadRecomp host: boots the recompiled Fracture executable.
 //
-//   LostPlanet2Recomp [--game <dir>] [--hdd <dir>] [--log <file>] [--selftest]
+//   EatLeadRecomp [--game <dir>] [--hdd <dir>] [--log <file>] [--selftest]
 //
 // --game  folder holding the extracted disc (default.xex, media, lu0, ...).
 //         Default: game/extracted, searched from the current folder upwards.
 // --hdd   writable folder for save data and cache. Default: <game>/../hdd
-// --log   log file. Default: lostplanet2.log in the current folder.
-#include "lp2_version.h"
+// --log   log file. Default: eatlead.log in the current folder.
+#include "el_version.h"
 #include <cstdlib>
 #include "kernel/fs.h"
 #include "kernel/init.h"
@@ -34,11 +34,11 @@
 #include <map>
 
 namespace fs = std::filesystem;
-namespace lp2::ini_override
+namespace el::ini_override
 {
     void Prepare(const std::filesystem::path& gameDir, const std::filesystem::path& hddDir);
 }
-using namespace lp2;
+using namespace el;
 
 // save_backups: a copy of the saves (and achievements.ini) in
 // <hdd>/save-backups/auto-<date>, unless they're the same as the last copy;
@@ -46,7 +46,7 @@ using namespace lp2;
 static void BackUpSaves(const fs::path& hdd)
 {
     std::error_code ec;
-    fs::path saves = hdd / "content" / "434307ED";
+    fs::path saves = hdd / "content" / "445007EB";
     if (!fs::exists(saves, ec) || fs::is_empty(saves, ec))
         return;
     auto read = [](const fs::path& p) {
@@ -78,7 +78,7 @@ static void BackUpSaves(const fs::path& hdd)
             backups.push_back(it->path());
     std::sort(backups.begin(), backups.end());
     auto now = collect(saves, hdd / "achievements.ini");
-    if (!backups.empty() && collect(backups.back() / "434307ED", backups.back() / "achievements.ini") == now)
+    if (!backups.empty() && collect(backups.back() / "445007EB", backups.back() / "achievements.ini") == now)
     {
         Log("Saves: unchanged since the last backup (%s)", backups.back().filename().string().c_str());
         return;
@@ -88,7 +88,7 @@ static void BackUpSaves(const fs::path& hdd)
     std::strftime(name, sizeof(name), "auto-%Y-%m-%d_%H-%M-%S", std::localtime(&t));
     fs::path dst = root / name;
     fs::create_directories(dst, ec);
-    fs::copy(saves, dst / "434307ED", fs::copy_options::recursive, ec);
+    fs::copy(saves, dst / "445007EB", fs::copy_options::recursive, ec);
     if (fs::exists(hdd / "achievements.ini"))
         fs::copy_file(hdd / "achievements.ini", dst / "achievements.ini", ec);
     if (ec)
@@ -133,14 +133,14 @@ static fs::path FindDefaultGameDir(const char* argv0)
 int main(int argc, char** argv)
 {
     fs::path gameDir, hddDir;
-    std::string logPath = "lostplanet2.log";
+    std::string logPath = "eatlead.log";
     std::vector<std::string> watchArgs;
-    // The Windows build is a windowed app (no console); --console or LP2_CONSOLE=1
+    // The Windows build is a windowed app (no console); --console or EL_CONSOLE=1
     // opens one showing the log as it is written.
     for (int i = 1; i < argc; i++)
         if (std::string(argv[i]) == "--console")
             os::OpenConsole();
-    if (const char* v = std::getenv("LP2_CONSOLE"); v && *v == '1')
+    if (const char* v = std::getenv("EL_CONSOLE"); v && *v == '1')
         os::OpenConsole();
     for (int i = 1; i < argc; i++)
     {
@@ -175,15 +175,15 @@ int main(int argc, char** argv)
             fs::rename(log, log.parent_path() / (log.stem().string() + "_prev" + log.extension().string()), ec);
     }
     LogInit(logPath.c_str());
-    Log("Lost Planet 2 Recomp %s", LP2_VERSION);
+    Log("Eat Lead Recomp %s", EL_VERSION);
 
     if (gameDir.empty())
         gameDir = FindDefaultGameDir(argv[0]);
     if (gameDir.empty() || !fs::exists(gameDir / "default.xex"))
     {
         LogFatal("Could not find the game. Run tools/prepare_game.py first, or pass --game <folder containing default.xex>.");
-        os::ShowFatalMessage("Could not find the game files.\n\nPut your extracted Lost Planet 2 disc in game\\extracted next to "
-                             "LostPlanet2Recomp.exe, so that game\\extracted\\default.xex exists.");
+        os::ShowFatalMessage("Could not find the game files.\n\nPut your extracted Eat Lead disc in game\\extracted next to "
+                             "EatLeadRecomp.exe, so that game\\extracted\\default.xex exists.");
         return 1;
     }
     gameDir = fs::absolute(gameDir);
@@ -213,7 +213,7 @@ int main(int argc, char** argv)
         BackUpSaves(hddDir);
     if (options::MusicMode() != 0)
         music::Start();
-    lp2::ini_override::Prepare(gameDir, hddDir);
+    el::ini_override::Prepare(gameDir, hddDir);
     InitFileSystem(gameDir, hddDir);
     achievements::Load(hddDir);
     if (options::ShaderCache())

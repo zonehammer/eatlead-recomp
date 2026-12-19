@@ -8,7 +8,7 @@
 #include <mutex>
 #include <unordered_map>
 
-using namespace lp2;
+using namespace el;
 
 // XGetVideoMode(X_VIDEO_MODE*): 1280x720 progressive widescreen HD, 60 Hz.
 GUEST_IMPORT(XGetVideoMode)
@@ -76,8 +76,8 @@ GUEST_IMPORT(XamShowDirtyDiscErrorUI)
 {
     Log("XamShowDirtyDiscErrorUI: the game could not read a file from the disc; check game\\extracted");
     LogFlush();
-    os::ShowFatalMessage("Lost Planet 2 Recomp stopped: the game could not read one of its files.\n\n"
-                         "Check that the game was extracted completely (see lostplanet2.log).");
+    os::ShowFatalMessage("Eat Lead Recomp stopped: the game could not read one of its files.\n\n"
+                         "Check that the game was extracted completely (see eatlead.log).");
     os::ExitProcess(1);
 }
 
@@ -256,7 +256,7 @@ GUEST_IMPORT(NetDll_XNetQosLookup) { Ret(ctx, 0x8007274C); }      // WSAETIMEDOU
 GUEST_IMPORT(NetDll_XNetQosListen) { Ret(ctx, 0x8007274C); }
 GUEST_IMPORT(NetDll_XNetXnAddrToInAddr) { Ret(ctx, 0x80070057); }  // E_INVALIDARG
 
-// Lost Planet 2's: the same, a working network library with nobody on the network.
+// Eat Lead's: the same, a working network library with nobody on the network.
 
 // XNetQosServiceLookup(caller, flags, event, XNQOS**): a finished lookup with no
 // answers; the title frees it with XNetQosRelease.

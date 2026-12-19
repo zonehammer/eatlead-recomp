@@ -5,7 +5,7 @@
 #include <functional>
 #include <string>
 
-namespace lp2::textentry
+namespace el::textentry
 {
     struct Request
     {

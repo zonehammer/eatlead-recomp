@@ -1,6 +1,6 @@
 // Changes to the game's own settings (Coalesced.ini), for cheats.
 //
-// The game reads its settings from Lost Planet 2Game\Config\Xenon\Cooked\Coalesced.ini:
+// The game reads its settings from Eat LeadGame\Config\Xenon\Cooked\Coalesced.ini:
 // a list of big-endian length-prefixed strings, (file name, file text) pairs. At start
 // we make a changed copy of the player's own file in game\hdd\ini-override, fs.cpp
 // opens that copy instead, and the SHA-1 the executable keeps of the file (a table of
@@ -22,7 +22,7 @@
 
 namespace fs = std::filesystem;
 
-namespace lp2::ini_override
+namespace el::ini_override
 {
     namespace
     {
@@ -98,7 +98,7 @@ namespace lp2::ini_override
         std::vector<Change> WantedChanges()
         {
             std::vector<Change> list;
-            const char* sp = "Lost Planet 2Game.Lost Planet 2GameInfoSinglePlayer";
+            const char* sp = "Eat LeadGame.Eat LeadGameInfoSinglePlayer";
             auto all = [](const char* v) {
                 return std::string("(Easy=") + v + ", Medium=" + v + ", Hard=" + v + ", ExtremelyHard=" + v + ")";
             };
@@ -112,12 +112,12 @@ namespace lp2::ini_override
             if (options::InfiniteTequila())
             {
                 list.push_back({ sp, "DifficultyMultiplier_DrainAbilityMeter", all("0.0") });
-                list.push_back({ "Lost Planet 2Game.Lost Planet 2Inventory_TequilaTime", "TequilaTimeReplenishRate", "1000.0f" });
+                list.push_back({ "Eat LeadGame.Eat LeadInventory_TequilaTime", "TequilaTimeReplenishRate", "1000.0f" });
             }
             if (options::FastBombs())
                 list.push_back({ sp, "DifficultyMultiplier_StarsPerTequilaBombEarned", all("1") });
-            // For tests: LP2_INI_SET="Section:Key=Value;Section:Key=Value"
-            if (const char* env = std::getenv("LP2_INI_SET"))
+            // For tests: EL_INI_SET="Section:Key=Value;Section:Key=Value"
+            if (const char* env = std::getenv("EL_INI_SET"))
             {
                 std::string s = env;
                 size_t i = 0;
@@ -144,12 +144,12 @@ namespace lp2::ini_override
         std::vector<Change> changes = WantedChanges();
         if (changes.empty())
             return;
-        fs::path source = gameDir / "Lost Planet 2Game" / "Config" / "Xenon" / "Cooked" / "Coalesced.ini";
+        fs::path source = gameDir / "Eat LeadGame" / "Config" / "Xenon" / "Cooked" / "Coalesced.ini";
         std::ifstream in(source, std::ios::binary);
         std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (data.size() < 4)
         {
-            lp2::Log("[ini] Coalesced.ini not found; game settings not changed");
+            el::Log("[ini] Coalesced.ini not found; game settings not changed");
             return;
         }
         // The executable's hash of the original file: find it to replace it.
@@ -159,7 +159,7 @@ namespace lp2::ini_override
             sha.processBytes(data.data(), data.size());
             sha.finalize(oldHash);
         }
-        static const char kName[] = "..\\Lost Planet 2Game\\Config\\Xenon\\Cooked\\Coalesced.ini";
+        static const char kName[] = "..\\Eat LeadGame\\Config\\Xenon\\Cooked\\Coalesced.ini";
         uint32_t hashAddr = 0;
         uint32_t start = g_module.imageBase, end = g_module.imageBase + g_module.imageSize - 0x80;
         for (uint32_t a = start; a < end; a += 2)
@@ -174,7 +174,7 @@ namespace lp2::ini_override
         }
         if (!hashAddr)
         {
-            lp2::Log("[ini] the game's hash of Coalesced.ini wasn't found; game settings not changed");
+            el::Log("[ini] the game's hash of Coalesced.ini wasn't found; game settings not changed");
             return;
         }
 
@@ -216,7 +216,7 @@ namespace lp2::ini_override
             o2.write(out.data(), std::streamsize(out.size()));
             if (!o2)
             {
-                lp2::Log("[ini] couldn't write %s", file.string().c_str());
+                el::Log("[ini] couldn't write %s", file.string().c_str());
                 return;
             }
         }
@@ -226,8 +226,8 @@ namespace lp2::ini_override
         std::memcpy(g_mem.Host<uint8_t>(hashAddr), newHash, 20);
         s_override = file;
         for (const auto& c : changes)
-            lp2::Log("[ini] [%s] %s=%s", c.section.c_str(), c.key.c_str(), c.value.c_str());
-        lp2::Log("[ini] %d line(s) changed; Coalesced.ini replaced (hash at %08X)", total, hashAddr);
+            el::Log("[ini] [%s] %s=%s", c.section.c_str(), c.key.c_str(), c.value.c_str());
+        el::Log("[ini] %d line(s) changed; Coalesced.ini replaced (hash at %08X)", total, hashAddr);
     }
 
     // fs.cpp: the file to open in place of the game's Coalesced.ini (empty = the original).

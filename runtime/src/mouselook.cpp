@@ -18,7 +18,7 @@
 // stick would get there, so the orbit limits still apply and an axis the camera
 // data locks (speed 0) stays locked.
 //
-// LP2_NO_NATIVE_LOOK=1 turns it off (direct aim then drives the stick as before).
+// EL_NO_NATIVE_LOOK=1 turns it off (direct aim then drives the stick as before).
 #include "game.h"
 #include "input.h"
 #include "log.h"
@@ -66,10 +66,10 @@ namespace
     bool Disabled()
     {
         static bool off = [] {
-            const char* v = std::getenv("LP2_NO_NATIVE_LOOK");
+            const char* v = std::getenv("EL_NO_NATIVE_LOOK");
             bool o = v && *v && *v != '0';
             if (o)
-                lp2::Log("Mouse: native camera look off (LP2_NO_NATIVE_LOOK)");
+                el::Log("Mouse: native camera look off (EL_NO_NATIVE_LOOK)");
             return o;
         }();
         return off;
@@ -77,7 +77,7 @@ namespace
 
     uint32_t Load32(uint32_t address)
     {
-        uint8_t* base = lp2::g_mem.base;
+        uint8_t* base = el::g_mem.base;
         return PPC_LOAD_U32(address);
     }
 
@@ -100,7 +100,7 @@ namespace
             x = y = -1.0;
             return;
         }
-        uint8_t* base = lp2::g_mem.base;
+        uint8_t* base = el::g_mem.base;
         x = PPC_LOAD_U8(options + 2) ? 1.0 : -1.0;
         y = PPC_LOAD_U8(options + 3) ? 1.0 : -1.0;
     }
@@ -123,7 +123,7 @@ namespace
         double scale = normal > 0 ? std::clamp(magnitude / normal, 0.0, 1.0) : 1.0;
         static std::atomic<bool> s_logged{ false };
         if (scale < 0.5 && !s_logged.exchange(true))
-            lp2::Log("Mouse: the camera turns slower here (x%.2f); mouse look follows", scale);
+            el::Log("Mouse: the camera turns slower here (x%.2f); mouse look follows", scale);
         delta.f64 = double(float(delta.f64 + turn * sign * scale));
     }
 }
@@ -132,23 +132,23 @@ namespace
 void FrMouseLookGather(PPCRegister& r29)
 {
     t_turn = {};
-    lp2::photo::NoteThirdPersonCamera();
-    if (Disabled() || !lp2::options::MouseAim() || !lp2::options::MouseNative() || !HasInput(r29.u32))
+    el::photo::NoteThirdPersonCamera();
+    if (Disabled() || !el::options::MouseAim() || !el::options::MouseNative() || !HasInput(r29.u32))
         return;
     double dx, dy;
-    if (!lp2::TakeLookDelta(dx, dy) || (dx == 0 && dy == 0))
+    if (!el::TakeLookDelta(dx, dy) || (dx == 0 && dy == 0))
         return;
     s_lastMotion = Now();
     static std::atomic<bool> s_logged{ false };
     if (!s_logged.exchange(true))
-        lp2::Log("Mouse: native camera look in use (camera %08X, sensitivity %d)", r29.u32,
-                 lp2::options::MouseSensitivity());
+        el::Log("Mouse: native camera look in use (camera %08X, sensitivity %d)", r29.u32,
+                 el::options::MouseSensitivity());
     // Sensitivity 50 (the default) = 0.066 degrees per pixel (3x Source's 0.022),
     // 100 = 0.132, 200 = 0.264.
-    double radiansPerCount = 0.066 * lp2::options::MouseSensitivity() / 50.0 * 3.14159265358979 / 180.0;
+    double radiansPerCount = 0.066 * el::options::MouseSensitivity() / 50.0 * 3.14159265358979 / 180.0;
     double yaw = dx * radiansPerCount;
     double pitch = -dy * radiansPerCount;   // the cursor's y grows downwards, the stick's upwards
-    if (lp2::options::MouseInvertY())
+    if (el::options::MouseInvertY())
         pitch = -pitch;
     if (!std::isfinite(yaw) || !std::isfinite(pitch))
         return;
@@ -160,7 +160,7 @@ void FrMouseLookGather(PPCRegister& r29)
 // mouse turns, the "right stick touched" bits make Update run the manual orbit step.
 void FrMouseLookTouched(PPCRegister& r10, PPCRegister& r29)
 {
-    if (Disabled() || !lp2::options::MouseAim() || !lp2::options::MouseNative() || !HasInput(r29.u32))
+    if (Disabled() || !el::options::MouseAim() || !el::options::MouseNative() || !HasInput(r29.u32))
         return;
     bool turning = t_turn.camera == r29.u32 && t_turn.yawPending;
     if (!turning && Now() - s_lastMotion.load() > kTouchedSeconds)
@@ -201,7 +201,7 @@ void FrMouseLookTurn(PPCRegister& r1, PPCRegister& r30, PPCRegister& r31, PPCReg
 // With native look on, the mouse skips all of that: its motion this frame is
 // added to sub_82ECAA98's output as a rate that turns a fixed angle per count
 // (sensitivity 50 = 0.066 degrees, as WET). The game's turn speed isn't known
-// here, so a nominal one (LP2_LOOK_DEG_PER_SEC, default 180) converts the angle
+// here, so a nominal one (EL_LOOK_DEG_PER_SEC, default 180) converts the angle
 // into a rate; the sensitivity slider covers the rest. The mouse stops feeding
 // the right stick while this runs (input.cpp NativeLookActive); turrets, vehicles
 // and menus keep the stick emulation.
@@ -212,15 +212,15 @@ PPC_FUNC(sub_82ECAA98)
     __imp__sub_82ECAA98(ctx, base);
     static std::atomic<int> s_diag{ 0 };
     if (s_diag.fetch_add(1) == 0)
-        lp2::Log("Mouse: look update sub_82ECAA98 runs (component %08X, look %08X; native %d, mouse aim %d, off %d)",
-                ctx.r31.u32, look, int(lp2::options::MouseNative()), int(lp2::options::MouseAim()), int(Disabled()));
-    if (Disabled() || !lp2::options::MouseAim() || !lp2::options::MouseNative() || !look)
+        el::Log("Mouse: look update sub_82ECAA98 runs (component %08X, look %08X; native %d, mouse aim %d, off %d)",
+                ctx.r31.u32, look, int(el::options::MouseNative()), int(el::options::MouseAim()), int(Disabled()));
+    if (Disabled() || !el::options::MouseAim() || !el::options::MouseNative() || !look)
         return;
     double dx, dy;
-    bool got = lp2::TakeLookDelta(dx, dy);
+    bool got = el::TakeLookDelta(dx, dy);
     static std::atomic<int> s_diagGot{ -1 };
     if (s_diagGot.exchange(int(got)) != int(got))
-        lp2::Log("Mouse: native look %s (mouse %s)", got ? "has the mouse" : "has no mouse", got ? "captured" : "not captured");
+        el::Log("Mouse: native look %s (mouse %s)", got ? "has the mouse" : "has no mouse", got ? "captured" : "not captured");
     if (!got)
         return;
     // Frame time of the game's input update.
@@ -235,19 +235,19 @@ PPC_FUNC(sub_82ECAA98)
         return;
     s_lastMotion = now;
     static const double degPerSec = [] {
-        const char* v = std::getenv("LP2_LOOK_DEG_PER_SEC");
+        const char* v = std::getenv("EL_LOOK_DEG_PER_SEC");
         double d = v ? std::atof(v) : 0;
         return d > 1 ? d : 180.0;
     }();
     static std::atomic<bool> s_logged{ false };
     if (!s_logged.exchange(true))
-        lp2::Log("Mouse: native look in use (ThirdPersonControlComponent, sensitivity %d, nominal turn speed %.0f deg/s)",
-                lp2::options::MouseSensitivity(), degPerSec);
-    double degPerCount = 0.066 * lp2::options::MouseSensitivity() / 50.0;
+        el::Log("Mouse: native look in use (ThirdPersonControlComponent, sensitivity %d, nominal turn speed %.0f deg/s)",
+                el::options::MouseSensitivity(), degPerSec);
+    double degPerCount = 0.066 * el::options::MouseSensitivity() / 50.0;
     double toRate = degPerCount / (degPerSec * dt);
     double rx = dx * toRate;
     double ry = -dy * toRate;   // the cursor's y grows downwards, the stick's upwards
-    if (lp2::options::MouseInvertY())
+    if (el::options::MouseInvertY())
         ry = -ry;
     auto addF = [&](uint32_t a, double v) {
         uint32_t u = PPC_LOAD_U32(a);
@@ -272,7 +272,7 @@ PPC_FUNC(sub_82ECB018)
 {
     static std::atomic<int> s_n{ 0 };
     if (s_n.fetch_add(1) == 0)
-        lp2::Log("Mouse: ThirdPersonControlComponent input update runs (component %08X)", ctx.r3.u32);
+        el::Log("Mouse: ThirdPersonControlComponent input update runs (component %08X)", ctx.r3.u32);
     __imp__sub_82ECB018(ctx, base);
 }
 #endif

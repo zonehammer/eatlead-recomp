@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compiles the NVIDIA Image Scaling and SMAA shaders embedded in the patched Xenia
-(src/xenia/ui/d3d12/lp2_nis.h, src/xenia/gpu/d3d12/lp2_smaa.h) with D3DCompiler_47.dll, the same way the game
+(src/xenia/ui/d3d12/el_nis.h, src/xenia/gpu/d3d12/el_smaa.h) with D3DCompiler_47.dll, the same way the game
 does at startup. Windows only; used by CI."""
 import ctypes
 import re
@@ -9,7 +9,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-header = root / "thirdparty/xenia/src/xenia/ui/d3d12/lp2_nis.h"
+header = root / "thirdparty/xenia/src/xenia/ui/d3d12/el_nis.h"
 source = "".join(re.findall(r'R"WETNIS\((.*?)\)WETNIS"', header.read_text(), re.S)).encode()
 if not source:
     sys.exit("no shader source found in " + str(header))
@@ -47,12 +47,12 @@ def compile_shader(name, src, entry, target):
     print("%s (%s) compiled: %d bytes" % (name, entry, len(blob_bytes(code))))
 
 
-compile_shader("lp2_nis.hlsl", source, "main", "ps_5_1")
+compile_shader("el_nis.hlsl", source, "main", "ps_5_1")
 
 # SMAA (antialiasing = 3): three compute passes.
-smaa_header = root / "thirdparty/xenia/src/xenia/gpu/d3d12/lp2_smaa.h"
+smaa_header = root / "thirdparty/xenia/src/xenia/gpu/d3d12/el_smaa.h"
 smaa = "".join(re.findall(r'R"WETSMAA\((.*?)\)WETSMAA"', smaa_header.read_text(), re.S)).encode()
 if not smaa:
     sys.exit("no shader source found in " + str(smaa_header))
 for entry in ("edges_main", "weights_main", "blend_main"):
-    compile_shader("lp2_smaa.hlsl", smaa, entry, "cs_5_1")
+    compile_shader("el_smaa.hlsl", smaa, entry, "cs_5_1")

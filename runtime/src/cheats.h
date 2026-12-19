@@ -1,7 +1,7 @@
 #pragma once
 
-// lp2_cheats.cpp: LP2_AUTOPRESS test steps, run on the game's own thread.
-namespace lp2::cheats
+// lp2_cheats.cpp: EL_AUTOPRESS test steps, run on the game's own thread.
+namespace el::cheats
 {
     void TestHurt(int n);    // take n life from the player
     void TestSpend(int n);   // take n thermal energy

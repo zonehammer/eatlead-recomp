@@ -31,7 +31,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace lp2::photo
+namespace el::photo
 {
     namespace
     {
@@ -433,8 +433,8 @@ PPC_FUNC(sub_828F2248)
 {
     // (Checked against the vtable when used: it may not be set yet here.)
     uint32_t hud = ctx.r3.u32;
-    if (lp2::photo::s_hud.exchange(hud) != hud)
-        lp2::Log("Photo: HUD component at %08X", hud);
+    if (el::photo::s_hud.exchange(hud) != hud)
+        el::Log("Photo: HUD component at %08X", hud);
     __imp__sub_828F2248(ctx, base);
 }
 #endif
@@ -444,7 +444,7 @@ extern "C" void __imp__sub_828F35E0(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_828F35E0)
 {
     uint32_t hud = ctx.r3.u32;
-    lp2::photo::s_hud.compare_exchange_strong(hud, 0u);
+    el::photo::s_hud.compare_exchange_strong(hud, 0u);
     __imp__sub_828F35E0(ctx, base);
 }
 #endif

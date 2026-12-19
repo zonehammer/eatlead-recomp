@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace lp2::os
+namespace el::os
 {
     // Address space
     // The folder the running exe is in, with a trailing separator ("" if unknown).
@@ -79,7 +79,7 @@ namespace lp2::os
     // A message box for fatal errors when there is no console to read (the
     // Windows build is a windowed app); no-op elsewhere or with a console.
     void ShowFatalMessage(const char* text);
-    // Opens a console window for the log (--console / LP2_CONSOLE=1).
+    // Opens a console window for the log (--console / EL_CONSOLE=1).
     void OpenConsole();
     // Refresh rate of the game's display (options::Monitor, else the main one) in Hz (60 if unknown).
     int DisplayRefreshRate();

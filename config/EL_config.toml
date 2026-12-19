@@ -1,0 +1,68 @@
+# XenonRecomp config for Eat Lead (Xbox 360, TitleID 445007EB)
+# Paths are relative to this file. Build the `recompile` target to run it.
+[main]
+file_path = "../game/extracted/default.xex"
+out_directory_path = "../generated/ppc"
+switch_table_file_path = "EL_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+# Register save/restore helpers (unique byte-pattern matches in .text; see tools/find_helpers.py)
+restgprlr_14_address = 0x822DD210
+savegprlr_14_address = 0x822DD1C0
+restfpr_14_address   = 0x822DF2EC
+savefpr_14_address   = 0x822DF2A0
+restvmx_14_address   = 0x822DF5D8
+savevmx_14_address   = 0x822DF340
+restvmx_64_address   = 0x822DF66C
+savevmx_64_address   = 0x822DF3D4
+
+# No CRT setjmp/longjmp in this xex (neither the byte pattern of the other games' MSVC CRT
+# nor a masked match was found), so none is given.
+
+# Functions whose branches or switch tables leave the analyser's bounds
+# (see tools/fix_switch_bounds.py).
+functions = [
+    { address = 0x82091400, size = 0xC0 },
+    { address = 0x820914D0, size = 0xC0 },
+    { address = 0x820915A0, size = 0xC0 },
+    { address = 0x820AEF68, size = 0x70 },
+    { address = 0x820AEFE0, size = 0xD0 },
+    { address = 0x820AF03C, size = 0x74 },
+    { address = 0x821689C8, size = 0x138 },
+    { address = 0x82168D00, size = 0x2F0 },
+    { address = 0x82169120, size = 0xC0 },
+    { address = 0x821745F8, size = 0x2F8 },
+    { address = 0x82228868, size = 0x8C },
+    { address = 0x8226BEA0, size = 0x5A0 },
+    { address = 0x8226D010, size = 0x850 },
+    { address = 0x8228DF38, size = 0x7C },
+    { address = 0x822B8730, size = 0x68 },
+    { address = 0x822BF198, size = 0x15C },
+    { address = 0x822E5CD8, size = 0x78 },
+    { address = 0x822EEC00, size = 0xA0 },
+    { address = 0x822EECB0, size = 0x2D8 },
+    { address = 0x822EEF98, size = 0xB8 },
+    { address = 0x822EF060, size = 0x238 },
+    { address = 0x822EF498, size = 0xB4 },
+    { address = 0x822EF6C8, size = 0x3D4 },
+    { address = 0x822EFCC8, size = 0x31C },
+    { address = 0x822EFFF0, size = 0x98 },
+    { address = 0x822F00E8, size = 0xAC },
+    { address = 0x822F01A0, size = 0x28C },
+    { address = 0x822F0610, size = 0x1D4 },
+    { address = 0x822F4648, size = 0x118 },
+    { address = 0x822F4674, size = 0x78 },
+    { address = 0x822F46B4, size = 0x38 },
+    { address = 0x822F46C4, size = 0x9C },
+    { address = 0x822F48A0, size = 0xC8 },
+    { address = 0x82311430, size = 0xC8 },
+
+]

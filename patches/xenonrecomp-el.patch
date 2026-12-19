@@ -8,7 +8,7 @@ index fa91527..51d2fbf 100644
      auto* pf = (IMAGE_CE_RUNTIME_FUNCTION*)pdata.data;
 +    // Every .pdata function's range, for the gap walk below: a gap that starts
 +    // inside one of them is the middle of a listed function, not a new one.
-+    // Analysing from there can run forever (Lost Planet 2, 0x8279D8B8 inside
++    // Analysing from there can run forever (Eat Lead, 0x8279D8B8 inside
 +    // 0x8279CC58..0x8279DD2C: 25 minutes, 45 GB).
 +    std::vector<std::pair<size_t, size_t>> pdataRanges;
      for (size_t i = 0; i < count; i++)
@@ -59,40 +59,40 @@ index fa91527..51d2fbf 100644
  
      switch (id)
      {
-+    // ---- LP2_EXTRA_INSTRUCTIONS (added for WET recomp) ----
-+#define LP2_LOAD_U(name, expr) \
++    // ---- EL_EXTRA_INSTRUCTIONS (added for WET recomp) ----
++#define EL_LOAD_U(name, expr) \
 +    case name: \
 +        println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2])); \
 +        expr; \
 +        println("\t{}.u32 = {};", r(insn.operands[2]), ea()); \
 +        break;
-+#define LP2_LOAD_UX(name, expr) \
++#define EL_LOAD_UX(name, expr) \
 +    case name: \
 +        println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2])); \
 +        expr; \
 +        println("\t{}.u32 = {};", r(insn.operands[1]), ea()); \
 +        break;
 +
-+    LP2_LOAD_U(PPC_INST_LHZU, println("\t{}.u64 = PPC_LOAD_U16({});", r(insn.operands[0]), ea()))
-+    LP2_LOAD_U(PPC_INST_LHAU, println("\t{}.s64 = int16_t(PPC_LOAD_U16({}));", r(insn.operands[0]), ea()))
-+    LP2_LOAD_U(PPC_INST_LFSU, (printSetFlushMode(false), println("\t{}.u32 = PPC_LOAD_U32({});", temp(), ea()), println("\t{}.f64 = double({}.f32);", f(insn.operands[0]), temp())))
-+    LP2_LOAD_U(PPC_INST_LFDU, (printSetFlushMode(false), println("\t{}.u64 = PPC_LOAD_U64({});", f(insn.operands[0]), ea())))
-+    LP2_LOAD_U(PPC_INST_STHU, println("\tPPC_STORE_U16({}, {}.u16);", ea(), r(insn.operands[0])))
-+    LP2_LOAD_U(PPC_INST_STFSU, (printSetFlushMode(false), println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0])), println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp())))
-+    LP2_LOAD_U(PPC_INST_STFDU, (printSetFlushMode(false), println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]))))
++    EL_LOAD_U(PPC_INST_LHZU, println("\t{}.u64 = PPC_LOAD_U16({});", r(insn.operands[0]), ea()))
++    EL_LOAD_U(PPC_INST_LHAU, println("\t{}.s64 = int16_t(PPC_LOAD_U16({}));", r(insn.operands[0]), ea()))
++    EL_LOAD_U(PPC_INST_LFSU, (printSetFlushMode(false), println("\t{}.u32 = PPC_LOAD_U32({});", temp(), ea()), println("\t{}.f64 = double({}.f32);", f(insn.operands[0]), temp())))
++    EL_LOAD_U(PPC_INST_LFDU, (printSetFlushMode(false), println("\t{}.u64 = PPC_LOAD_U64({});", f(insn.operands[0]), ea())))
++    EL_LOAD_U(PPC_INST_STHU, println("\tPPC_STORE_U16({}, {}.u16);", ea(), r(insn.operands[0])))
++    EL_LOAD_U(PPC_INST_STFSU, (printSetFlushMode(false), println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0])), println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp())))
++    EL_LOAD_U(PPC_INST_STFDU, (printSetFlushMode(false), println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]))))
 +
-+    LP2_LOAD_UX(PPC_INST_LBZUX, println("\t{}.u64 = PPC_LOAD_U8({});", r(insn.operands[0]), ea()))
-+    LP2_LOAD_UX(PPC_INST_LHZUX, println("\t{}.u64 = PPC_LOAD_U16({});", r(insn.operands[0]), ea()))
-+    LP2_LOAD_UX(PPC_INST_LHAUX, println("\t{}.s64 = int16_t(PPC_LOAD_U16({}));", r(insn.operands[0]), ea()))
-+    LP2_LOAD_UX(PPC_INST_LWZUX, println("\t{}.u64 = PPC_LOAD_U32({});", r(insn.operands[0]), ea()))
-+    LP2_LOAD_UX(PPC_INST_LFSUX, (printSetFlushMode(false), println("\t{}.u32 = PPC_LOAD_U32({});", temp(), ea()), println("\t{}.f64 = double({}.f32);", f(insn.operands[0]), temp())))
-+    LP2_LOAD_UX(PPC_INST_LFDUX, (printSetFlushMode(false), println("\t{}.u64 = PPC_LOAD_U64({});", f(insn.operands[0]), ea())))
-+    LP2_LOAD_UX(PPC_INST_STBUX, println("\tPPC_STORE_U8({}, {}.u8);", ea(), r(insn.operands[0])))
-+    LP2_LOAD_UX(PPC_INST_STHUX, println("\tPPC_STORE_U16({}, {}.u16);", ea(), r(insn.operands[0])))
-+    LP2_LOAD_UX(PPC_INST_STDUX, println("\tPPC_STORE_U64({}, {}.u64);", ea(), r(insn.operands[0])))
-+    LP2_LOAD_UX(PPC_INST_STFSUX, (printSetFlushMode(false), println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0])), println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp())))
-+#undef LP2_LOAD_U
-+#undef LP2_LOAD_UX
++    EL_LOAD_UX(PPC_INST_LBZUX, println("\t{}.u64 = PPC_LOAD_U8({});", r(insn.operands[0]), ea()))
++    EL_LOAD_UX(PPC_INST_LHZUX, println("\t{}.u64 = PPC_LOAD_U16({});", r(insn.operands[0]), ea()))
++    EL_LOAD_UX(PPC_INST_LHAUX, println("\t{}.s64 = int16_t(PPC_LOAD_U16({}));", r(insn.operands[0]), ea()))
++    EL_LOAD_UX(PPC_INST_LWZUX, println("\t{}.u64 = PPC_LOAD_U32({});", r(insn.operands[0]), ea()))
++    EL_LOAD_UX(PPC_INST_LFSUX, (printSetFlushMode(false), println("\t{}.u32 = PPC_LOAD_U32({});", temp(), ea()), println("\t{}.f64 = double({}.f32);", f(insn.operands[0]), temp())))
++    EL_LOAD_UX(PPC_INST_LFDUX, (printSetFlushMode(false), println("\t{}.u64 = PPC_LOAD_U64({});", f(insn.operands[0]), ea())))
++    EL_LOAD_UX(PPC_INST_STBUX, println("\tPPC_STORE_U8({}, {}.u8);", ea(), r(insn.operands[0])))
++    EL_LOAD_UX(PPC_INST_STHUX, println("\tPPC_STORE_U16({}, {}.u16);", ea(), r(insn.operands[0])))
++    EL_LOAD_UX(PPC_INST_STDUX, println("\tPPC_STORE_U64({}, {}.u64);", ea(), r(insn.operands[0])))
++    EL_LOAD_UX(PPC_INST_STFSUX, (printSetFlushMode(false), println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0])), println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp())))
++#undef EL_LOAD_U
++#undef EL_LOAD_UX
 +
 +    case PPC_INST_BDZF:
 +    case PPC_INST_BDNZT:
@@ -179,7 +179,7 @@ index fa91527..51d2fbf 100644
 +            println("\t{}.u32[{}] = ({}.f64 != {}.f64 || {}.f64 <= 0.0) ? 0u : {}.f64 >= 4294967295.0 ? 0xFFFFFFFFu : uint32_t({}.f64);", v(insn.operands[0]), i, temp(), temp(), temp(), temp(), temp());
 +        }
 +        break;
-+    // ---- end LP2_EXTRA_INSTRUCTIONS ----
++    // ---- end EL_EXTRA_INSTRUCTIONS ----
 +
      case PPC_INST_ADD:
          println("\t{}.u64 = {}.u64 + {}.u64;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
@@ -201,7 +201,7 @@ index fa91527..51d2fbf 100644
  
      case PPC_INST_BLRL:
 -        println("__builtin_debugtrap();");
-+        // LP2_D3D_HALF: indirect call through LR
++        // EL_D3D_HALF: indirect call through LR
 +        println("\t{}.u32 = ctx.lr;", temp());
 +        if (!config.skipLr)
 +            println("\tctx.lr = 0x{:X};", base + 4);
@@ -467,7 +467,7 @@ index fa91527..51d2fbf 100644
 +        println("\t  for (int i = 0; i < 4; i++) {{ {}.u16[i] = uint16_t(pb.u32[i]); {}.u16[4 + i] = uint16_t(pa.u32[i]); }} }}", v(insn.operands[0]), v(insn.operands[0]));
 +        break;
 +
-+    // ---- Added for Lost Planet 2 (halfword VMX ops, CR logic, ldux) ----
++    // ---- Added for Eat Lead (halfword VMX ops, CR logic, ldux) ----
 +    // Lanes keep their order in the byte-reversed host layout (halfword i is
 +    // u16[i]; its shift count is its low byte, u8[2 * i]).
 +    case PPC_INST_VSLH:

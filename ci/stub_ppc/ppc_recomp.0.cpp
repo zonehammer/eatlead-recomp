@@ -668,7 +668,7 @@ PPC_FUNC_IMPL(__imp__sub_828E9CA8) {
 	PPC_FUNC_PROLOGUE();
 }
 
-// Overridden by lp2_cheats.cpp, lp2_fov.cpp and lp2_fps.cpp.
+// Overridden by el_cheats.cpp, el_fov.cpp and el_fps.cpp.
 PPC_FUNC_IMPL(__imp__sub_8246B8A8) {
 	PPC_FUNC_PROLOGUE();
 }

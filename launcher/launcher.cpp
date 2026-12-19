@@ -1,11 +1,11 @@
-// Lost Planet 2 Launcher: a small settings window that edits lostplanet2.ini (the same file the
-// in-game F1 overlay uses) and starts LostPlanet2Recomp.exe. Drawn like the F1 menu
+// Eat Lead Launcher: a small settings window that edits eatlead.ini (the same file the
+// in-game F1 overlay uses) and starts EatLeadRecomp.exe. Drawn like the F1 menu
 // (menu_ui.h); plain Win32, no dependencies.
 #ifndef UNICODE
 #define UNICODE
 #endif
 #define NOMINMAX
-#include "lp2_version.h"
+#include "el_version.h"
 #include "game.h"
 #include "keybinds.h"
 #include "gpu_info.h"
@@ -41,7 +41,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    // ---- lostplanet2.ini: the lines as they are, values updated in place ----
+    // ---- eatlead.ini: the lines as they are, values updated in place ----
     struct Ini
     {
         std::vector<std::string> lines;
@@ -104,7 +104,7 @@ namespace
             if (!out)
                 return false;
             if (lines.empty())
-                out << "# Lost Planet 2 Recomp options (F1 in game opens the settings overlay)\n";
+                out << "# Eat Lead Recomp options (F1 in game opens the settings overlay)\n";
             for (auto& line : lines)
                 out << line << "\n";
             return bool(out);
@@ -124,7 +124,7 @@ namespace
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
 
         kKeyFirst = 300,                       // one combo per keybinds action
-        kKeysOk = kKeyFirst + lp2::keybinds::kActionCount, kKeysReset, kKeysCancel,
+        kKeysOk = kKeyFirst + el::keybinds::kActionCount, kKeysReset, kKeysCancel,
         kMouseFirst = 400,                     // one combo per mouse button
     };
 
@@ -134,14 +134,14 @@ namespace
     fs::path s_dir, s_iniPath, s_gameDir, s_hddDir;
     Ini s_ini;
 
-    // 0 = match the monitor; a rate from lostplanet2.ini that isn't listed gets its own item.
+    // 0 = match the monitor; a rate from eatlead.ini that isn't listed gets its own item.
     std::vector<int> s_fpsValues = { 30, 40, 60, 120, 144, 165, 240, 360, 0 };
 
     int S(int v) { return int(v * s_scale + 0.5); }
 
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
-    // Screen filters offered (ids in lostplanet2.ini / lp2_colour.h).
+    // Screen filters offered (ids in eatlead.ini / el_colour.h).
     constexpr int kFilterIds[] = { 0, 1, 2, 3, 5, 9 };
     inline int FilterIndex(int id)
     {
@@ -155,7 +155,7 @@ namespace
         HWND h_ = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), s_parent,
                                   reinterpret_cast<HMENU>(intptr_t(id)), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(h_, WM_SETFONT, WPARAM(s_font), TRUE);
-        lp2::theme::Style(h_);
+        el::theme::Style(h_);
         return h_;
     }
 
@@ -173,16 +173,16 @@ namespace
         SendMessageW(c, CB_RESETCONTENT, 0, 0);
         SendMessageW(c, CB_ADDSTRING, 0, LPARAM(L"NONE"));
         int sel = 0;
-        for (int k = 0; k < lp2::keybinds::kKeyCount; k++)
+        for (int k = 0; k < el::keybinds::kKeyCount; k++)
         {
-            SendMessageW(c, CB_ADDSTRING, 0, LPARAM(Wide(lp2::keybinds::kKeys[k].name).c_str()));
-            if (value == lp2::keybinds::kKeys[k].name)
+            SendMessageW(c, CB_ADDSTRING, 0, LPARAM(Wide(el::keybinds::kKeys[k].name).c_str()));
+            if (value == el::keybinds::kKeys[k].name)
                 sel = k + 1;
         }
         if (sel == 0 && value != "NONE" && !value.empty())
         {
             SendMessageW(c, CB_ADDSTRING, 0, LPARAM(Wide(value).c_str()));
-            sel = lp2::keybinds::kKeyCount + 1;
+            sel = el::keybinds::kKeyCount + 1;
         }
         SendMessageW(c, CB_SETCURSEL, WPARAM(sel), 0);
     }
@@ -206,10 +206,10 @@ namespace
         HWND c = KeyItem(kMouseFirst + button);
         SendMessageW(c, CB_RESETCONTENT, 0, 0);
         int sel = 0;
-        for (int i = 0; i < lp2::keybinds::kPadChoiceCount; i++)
+        for (int i = 0; i < el::keybinds::kPadChoiceCount; i++)
         {
-            SendMessageW(c, CB_ADDSTRING, 0, LPARAM(Wide(lp2::keybinds::kPadChoices[i].label).c_str()));
-            if (value == lp2::keybinds::kPadChoices[i].name)
+            SendMessageW(c, CB_ADDSTRING, 0, LPARAM(Wide(el::keybinds::kPadChoices[i].label).c_str()));
+            if (value == el::keybinds::kPadChoices[i].name)
                 sel = i;
         }
         SendMessageW(c, CB_SETCURSEL, WPARAM(sel), 0);
@@ -218,7 +218,7 @@ namespace
     std::string SelectedMouse(int button)
     {
         int sel = int(SendMessageW(KeyItem(kMouseFirst + button), CB_GETCURSEL, 0, 0));
-        return sel >= 0 && sel < lp2::keybinds::kPadChoiceCount ? lp2::keybinds::kPadChoices[sel].name : "NONE";
+        return sel >= 0 && sel < el::keybinds::kPadChoiceCount ? el::keybinds::kPadChoices[sel].name : "NONE";
     }
 
     void CloseKeys()
@@ -239,18 +239,18 @@ namespace
             switch (LOWORD(wp))
             {
             case kKeysOk:
-                for (int i = 0; i < lp2::keybinds::kActionCount; i++)
-                    s_ini.SetString(std::string("key_") + lp2::keybinds::kActions[i].id, SelectedKey(i));
+                for (int i = 0; i < el::keybinds::kActionCount; i++)
+                    s_ini.SetString(std::string("key_") + el::keybinds::kActions[i].id, SelectedKey(i));
                 for (int b = 0; b < 5; b++)
-                    s_ini.SetString(lp2::keybinds::kMouseButtons[b].id, SelectedMouse(b));
-                s_ini.Set("controls", lp2::keybinds::kControlsVersion);
+                    s_ini.SetString(el::keybinds::kMouseButtons[b].id, SelectedMouse(b));
+                s_ini.Set("controls", el::keybinds::kControlsVersion);
                 CloseKeys();
                 return 0;
             case kKeysReset:
-                for (int i = 0; i < lp2::keybinds::kActionCount; i++)
-                    SelectKey(i, lp2::keybinds::kActions[i].fallback);
+                for (int i = 0; i < el::keybinds::kActionCount; i++)
+                    SelectKey(i, el::keybinds::kActions[i].fallback);
                 for (int b = 0; b < 5; b++)
-                    SelectMouse(b, lp2::keybinds::kMouseButtons[b].fallback);
+                    SelectMouse(b, el::keybinds::kMouseButtons[b].fallback);
                 return 0;
             case kKeysCancel:
             case IDCANCEL:
@@ -264,13 +264,13 @@ namespace
         case WM_CTLCOLOREDIT:
         {
             LRESULT r = 0;
-            lp2::theme::CtlColor(msg, wp, lp, r);
+            el::theme::CtlColor(msg, wp, lp, r);
             return r;
         }
         case WM_NOTIFY:
         {
             LRESULT r = 0;
-            if (lp2::theme::Notify(lp, r))
+            if (el::theme::Notify(lp, r))
                 return r;
             break;
         }
@@ -285,7 +285,7 @@ namespace
     {
         if (s_keysWindow)
             return;
-        constexpr int kRows = (lp2::keybinds::kActionCount + 1) / 2;
+        constexpr int kRows = (el::keybinds::kActionCount + 1) / 2;
         constexpr int kMouseRows = 3;   // five mouse buttons, two per row, under a heading
         RECT rc{ 0, 0, S(560), S(kRows * 30 + 64 + 28 + kMouseRows * 30) };
         DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
@@ -293,33 +293,33 @@ namespace
         RECT owner;
         GetWindowRect(s_window, &owner);
         int w = rc.right - rc.left, h = rc.bottom - rc.top;
-        s_keysWindow = CreateWindowExW(WS_EX_DLGMODALFRAME, L"LostPlanet2LauncherKeys", L"Keyboard and mouse bindings", style,
+        s_keysWindow = CreateWindowExW(WS_EX_DLGMODALFRAME, L"EatLeadLauncherKeys", L"Keyboard and mouse bindings", style,
                                        (owner.left + owner.right - w) / 2, (owner.top + owner.bottom - h) / 2, w, h,
                                        s_window, nullptr, GetModuleHandleW(nullptr), nullptr);
-        lp2::theme::DarkTitleBar(s_keysWindow);
+        el::theme::DarkTitleBar(s_keysWindow);
         s_parent = s_keysWindow;
         // A settings file from before the new default keys (as options.cpp): old defaults move on.
-        const bool oldKeys = s_ini.Get("controls", 1) < lp2::keybinds::kControlsVersion;
+        const bool oldKeys = s_ini.Get("controls", 1) < el::keybinds::kControlsVersion;
         auto bound = [&](const std::string& key, const char* old, const char* fallback) {
             std::string v = s_ini.GetString(key, fallback);
             return oldKeys && v == old ? std::string(fallback) : v;
         };
-        for (int i = 0; i < lp2::keybinds::kActionCount; i++)
+        for (int i = 0; i < el::keybinds::kActionCount; i++)
         {
             int x = (i % 2) * 280 + 12, y = (i / 2) * 30 + 12;
-            Make(L"STATIC", Wide(lp2::keybinds::kActions[i].label).c_str(), SS_LEFT, x, y + 3, 120, 18, 0);
+            Make(L"STATIC", Wide(el::keybinds::kActions[i].label).c_str(), SS_LEFT, x, y + 3, 120, 18, 0);
             Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, x + 124, y, 136, 300, kKeyFirst + i);
-            std::string key = std::string("key_") + lp2::keybinds::kActions[i].id;
-            SelectKey(i, bound(key, lp2::keybinds::kOldKeys[i], lp2::keybinds::kActions[i].fallback));
+            std::string key = std::string("key_") + el::keybinds::kActions[i].id;
+            SelectKey(i, bound(key, el::keybinds::kOldKeys[i], el::keybinds::kActions[i].fallback));
         }
         int my = kRows * 30 + 18;
         Make(L"STATIC", L"Mouse buttons (each presses a controller button)", SS_LEFT, 12, my, 400, 18, 0);
         for (int b = 0; b < 5; b++)
         {
             int x = (b % 2) * 280 + 12, y = my + 24 + (b / 2) * 30;
-            Make(L"STATIC", Wide(lp2::keybinds::kMouseButtons[b].label).c_str(), SS_LEFT, x, y + 3, 120, 18, 0);
+            Make(L"STATIC", Wide(el::keybinds::kMouseButtons[b].label).c_str(), SS_LEFT, x, y + 3, 120, 18, 0);
             Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, x + 124, y, 136, 300, kMouseFirst + b);
-            SelectMouse(b, bound(lp2::keybinds::kMouseButtons[b].id, lp2::keybinds::kOldMouse[b], lp2::keybinds::kMouseButtons[b].fallback));
+            SelectMouse(b, bound(el::keybinds::kMouseButtons[b].id, el::keybinds::kOldMouse[b], el::keybinds::kMouseButtons[b].fallback));
         }
         int by = my + 24 + kMouseRows * 30 + 4;
         Make(L"BUTTON", L"Reset to defaults", BS_PUSHBUTTON | WS_TABSTOP, 12, by, 140, 28, kKeysReset);
@@ -337,19 +337,19 @@ namespace
 
     void AddSection(const wchar_t* name, const wchar_t* help)
     {
-        lp2::ui::Make(s_window, lp2::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, 0, 0, 10, 10, help);
+        el::ui::Make(s_window, el::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, 0, 0, 10, 10, help);
         s_sections.push_back({ name, help, {} });
     }
-    HWND AddRow(lp2::ui::Kind kind, int id, const wchar_t* label, const wchar_t* help)
+    HWND AddRow(el::ui::Kind kind, int id, const wchar_t* label, const wchar_t* help)
     {
         auto& rows = s_sections.back().rows;
-        HWND h = lp2::ui::Make(s_window, kind, id, label, lp2::ui::kPanelX, lp2::ui::kPanelY + lp2::ui::kRowH * float(rows.size()), lp2::ui::kRowW, lp2::ui::kRowH, help);
+        HWND h = el::ui::Make(s_window, kind, id, label, el::ui::kPanelX, el::ui::kPanelY + el::ui::kRowH * float(rows.size()), el::ui::kRowW, el::ui::kRowH, help);
         rows.push_back(h);
         return h;
     }
     HWND Combo(int id, const wchar_t* label, std::initializer_list<const wchar_t*> items, int selected, const wchar_t* help)
     {
-        HWND c = AddRow(lp2::ui::Kind::List, id, label, help);
+        HWND c = AddRow(el::ui::Kind::List, id, label, help);
         for (auto* item : items)
             SendMessageW(c, CB_ADDSTRING, 0, LPARAM(item));
         SendMessageW(c, CB_SETCURSEL, WPARAM(selected), 0);
@@ -357,24 +357,24 @@ namespace
     }
     void Check(int id, const wchar_t* label, bool on, const wchar_t* help)
     {
-        SendMessageW(AddRow(lp2::ui::Kind::Check, id, label, help), BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+        SendMessageW(AddRow(el::ui::Kind::Check, id, label, help), BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
     }
     void Slider(int id, const wchar_t* label, int lo, int hi, int value, const wchar_t* suffix, const wchar_t* help)
     {
-        HWND t = AddRow(lp2::ui::Kind::Slider, id, label, help);
-        lp2::ui::Data(t)->suffix = suffix;
+        HWND t = AddRow(el::ui::Kind::Slider, id, label, help);
+        el::ui::Data(t)->suffix = suffix;
         SendMessageW(t, TBM_SETRANGE, TRUE, MAKELPARAM(lo, hi));
         SendMessageW(t, TBM_SETPOS, TRUE, value);
     }
     void Button(int id, const wchar_t* label, const wchar_t* button, const wchar_t* help)
     {
-        lp2::ui::Data(AddRow(lp2::ui::Kind::Button, id, label, help))->button = button;
+        el::ui::Data(AddRow(el::ui::Kind::Button, id, label, help))->button = button;
     }
 
     // Opens a section: its options, and the ring, the line and the heading drawn for it.
     void ShowSection(int pick)
     {
-        using namespace lp2::ui;
+        using namespace el::ui;
         const int count = int(s_sections.size());
         s_section = std::clamp(pick, 0, count - 1);
         s_sectionHelp = s_sections[size_t(s_section)].help;
@@ -395,7 +395,7 @@ namespace
         RedrawWindow(s_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE);
     }
 
-    // game/extracted above the launcher's folder (as LostPlanet2Recomp.exe looks for it).
+    // game/extracted above the launcher's folder (as EatLeadRecomp.exe looks for it).
     fs::path FindGame()
     {
         std::error_code ec;
@@ -486,8 +486,8 @@ namespace
         HBITMAP art = nullptr;
         for (const char* name : { "launcher_banner.png", "launcher_banner.jpg", "launcher_banner.jpeg" })
             if (!art && fs::exists(s_dir / name))
-                art = DecodeBanner(ReadAll(s_dir / name), lp2::ui::K(lp2::ui::kArtW), lp2::ui::K(lp2::ui::kHeadH));
-        lp2::ui::PaintPage(art, std::wstring(LP2_VERSION, LP2_VERSION + std::strlen(LP2_VERSION)));
+                art = DecodeBanner(ReadAll(s_dir / name), el::ui::K(el::ui::kArtW), el::ui::K(el::ui::kHeadH));
+        el::ui::PaintPage(art, std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION)));
         if (art)
             DeleteObject(art);
     }
@@ -497,8 +497,8 @@ namespace
     void UpdateStatus()
     {
         std::wstring text;
-        if (!fs::exists(s_dir / "LostPlanet2Recomp.exe"))
-            text = L"LostPlanet2Recomp.exe is missing - the launcher must be next to it.";
+        if (!fs::exists(s_dir / "EatLeadRecomp.exe"))
+            text = L"EatLeadRecomp.exe is missing - the launcher must be next to it.";
         else if (s_gameDir.empty())
             text = L"Game files not found: put your extracted disc in game\\extracted (with default.xex).";
         else if (!s_padGuide.empty())
@@ -506,7 +506,7 @@ namespace
         else
             text = L"Game files: " + s_gameDir.wstring();
         SetWindowTextW(Item(kStatus), text.c_str());
-        EnableWindow(Item(kPlay), fs::exists(s_dir / "LostPlanet2Recomp.exe") && !s_gameDir.empty());
+        EnableWindow(Item(kPlay), fs::exists(s_dir / "EatLeadRecomp.exe") && !s_gameDir.empty());
     }
 
     bool Checked(int id) { return SendMessageW(Item(id), BM_GETCHECK, 0, 0) == BST_CHECKED; }
@@ -571,19 +571,19 @@ namespace
         s_ini.Set("skin_colour", std::max(0, Selected(kSkin)));
         s_ini.SetString("monitor", ChosenMonitor(Selected(kMonitor)));
         if (!s_ini.Save(s_iniPath))
-            MessageBoxW(s_window, L"Could not save lostplanet2.ini.", L"Lost Planet 2 Launcher", MB_ICONERROR);
+            MessageBoxW(s_window, L"Could not save eatlead.ini.", L"Eat Lead Launcher", MB_ICONERROR);
     }
 
     void Play()
     {
         SaveSettings();
-        std::wstring exe = (s_dir / "LostPlanet2Recomp.exe").wstring();
+        std::wstring exe = (s_dir / "EatLeadRecomp.exe").wstring();
         std::wstring cmd = L"\"" + exe + L"\"";
         STARTUPINFOW si{ sizeof(si) };
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, s_dir.c_str(), &si, &pi))
         {
-            MessageBoxW(s_window, L"Could not start LostPlanet2Recomp.exe.", L"Lost Planet 2 Launcher", MB_ICONERROR);
+            MessageBoxW(s_window, L"Could not start EatLeadRecomp.exe.", L"Eat Lead Launcher", MB_ICONERROR);
             return;
         }
         CloseHandle(pi.hThread);
@@ -592,19 +592,19 @@ namespace
     }
 
     // ---- Saves: back up and import ----
-    // The saves are game\hdd\content\434307ED\00000001 (Lost Planet 2's save
+    // The saves are game\hdd\content\445007EB\00000001 (Eat Lead's save
     // packages, e.g. PROFILE.PRF, each a folder plus a .name file), the
     // achievements game\hdd\achievements.ini. Xenia keeps the same
-    // 434307ED\00000001 folder under content\<profile id>.
-    fs::path SaveFolder() { return s_hddDir / L"content" / L"434307ED" / L"00000001"; }
+    // 445007EB\00000001 folder under content\<profile id>.
+    fs::path SaveFolder() { return s_hddDir / L"content" / L"445007EB" / L"00000001"; }
 
     bool SameName(const fs::path& p, const wchar_t* name) { return _wcsicmp(p.filename().c_str(), name) == 0; }
 
-    // Lost Planet 2's save folder: 434307ED\00000001 with something in it.
+    // Eat Lead's save folder: 445007EB\00000001 with something in it.
     bool IsSaveDir(const fs::path& dir)
     {
         std::error_code ec;
-        return SameName(dir, L"00000001") && SameName(dir.parent_path(), L"434307ED") && fs::is_directory(dir, ec) &&
+        return SameName(dir, L"00000001") && SameName(dir.parent_path(), L"445007EB") && fs::is_directory(dir, ec) &&
                !fs::is_empty(dir, ec);
     }
 
@@ -665,11 +665,11 @@ namespace
     {
         if (!HaveSaves())
         {
-            MessageBoxW(s_window, L"There are no saves yet.", L"Lost Planet 2 Launcher", MB_ICONINFORMATION);
+            MessageBoxW(s_window, L"There are no saves yet.", L"Eat Lead Launcher", MB_ICONINFORMATION);
             return;
         }
         wchar_t file[MAX_PATH] = {};
-        std::wstring name = L"Lost Planet 2-saves-" + Stamp() + L".zip";
+        std::wstring name = L"Eat Lead-saves-" + Stamp() + L".zip";
         wcsncpy(file, name.c_str(), MAX_PATH - 1);
         wchar_t docs[MAX_PATH] = {};
         SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
@@ -687,11 +687,11 @@ namespace
         {
             std::wstring select = L"/select,\"" + std::wstring(file) + L"\"";
             ShellExecuteW(s_window, L"open", L"explorer.exe", select.c_str(), nullptr, SW_SHOWNORMAL);
-            MessageBoxW(s_window, (L"Saves and achievements backed up to\n" + std::wstring(file)).c_str(), L"Lost Planet 2 Launcher",
+            MessageBoxW(s_window, (L"Saves and achievements backed up to\n" + std::wstring(file)).c_str(), L"Eat Lead Launcher",
                         MB_ICONINFORMATION);
         }
         else
-            MessageBoxW(s_window, L"Couldn't make the backup.", L"Lost Planet 2 Launcher", MB_ICONWARNING);
+            MessageBoxW(s_window, L"Couldn't make the backup.", L"Eat Lead Launcher", MB_ICONWARNING);
     }
 
     // The folder holding the saves in `dir`: the parent of the first save folder
@@ -740,7 +740,7 @@ namespace
             DWORD opts = 0;
             dlg->GetOptions(&opts);
             dlg->SetOptions(opts | FOS_PICKFOLDERS);
-            dlg->SetTitle(L"The folder with your Lost Planet 2 saves (a save folder, or one above it, e.g. Xenia's content folder)");
+            dlg->SetTitle(L"The folder with your Eat Lead saves (a save folder, or one above it, e.g. Xenia's content folder)");
             IShellItem* item = nullptr;
             if (SUCCEEDED(dlg->Show(s_window)) && SUCCEEDED(dlg->GetResult(&item)))
             {
@@ -764,11 +764,11 @@ namespace
         {
             wchar_t tmp[MAX_PATH];
             GetTempPathW(MAX_PATH, tmp);
-            temp = fs::path(tmp) / (L"lostplanet2-save-import-" + Stamp());
+            temp = fs::path(tmp) / (L"eatlead-save-import-" + Stamp());
             fs::remove_all(temp, ec);
             if (!PowerShell(L"Expand-Archive -Force -Path '" + source.wstring() + L"' -DestinationPath '" + temp.wstring() + L"'"))
             {
-                MessageBoxW(s_window, L"Couldn't open that zip.", L"Lost Planet 2 Launcher", MB_ICONWARNING);
+                MessageBoxW(s_window, L"Couldn't open that zip.", L"Eat Lead Launcher", MB_ICONWARNING);
                 return;
             }
             from = temp;
@@ -778,8 +778,8 @@ namespace
         {
             fs::remove_all(temp, ec);
             MessageBoxW(s_window,
-                        L"No Lost Planet 2 saves found there (a 434307ED\\00000001 folder).",
-                        L"Lost Planet 2 Launcher", MB_ICONWARNING);
+                        L"No Eat Lead saves found there (a 445007EB\\00000001 folder).",
+                        L"Eat Lead Launcher", MB_ICONWARNING);
             return;
         }
         // Our own backup also has achievements.ini at its top.
@@ -791,7 +791,7 @@ namespace
                          L" are replaced. They're backed up first to game\\hdd\\save-backups. Close the game before "
                          L"importing.")
                             .c_str(),
-                        L"Lost Planet 2 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
+                        L"Eat Lead Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
         {
             fs::remove_all(temp, ec);
             return;
@@ -799,7 +799,7 @@ namespace
         if (HaveSaves() && !BackupTo(s_hddDir / L"save-backups" / (L"before-import-" + Stamp() + L".zip")))
         {
             fs::remove_all(temp, ec);
-            MessageBoxW(s_window, L"Couldn't back up the current saves, so nothing was imported.", L"Lost Planet 2 Launcher",
+            MessageBoxW(s_window, L"Couldn't back up the current saves, so nothing was imported.", L"Eat Lead Launcher",
                         MB_ICONWARNING);
             return;
         }
@@ -812,7 +812,7 @@ namespace
             fs::copy_file(achievements, s_hddDir / L"achievements.ini", fs::copy_options::overwrite_existing, ec);
         fs::remove_all(temp, ec);
         MessageBoxW(s_window, ok ? L"Saves imported." : L"Some files couldn't be copied (is the game running?).",
-                    L"Lost Planet 2 Launcher", ok ? MB_ICONINFORMATION : MB_ICONWARNING);
+                    L"Eat Lead Launcher", ok ? MB_ICONINFORMATION : MB_ICONWARNING);
     }
 
     // ---- Free up space: what only building needed (launcher/maintenance.h) ----
@@ -820,48 +820,48 @@ namespace
     {
         fs::path repo = s_dir.parent_path().parent_path();   // <repo>\build\runtime
         std::error_code ec;
-        std::vector<lp2::maintenance::Part> parts;
+        std::vector<el::maintenance::Part> parts;
         if (fs::exists(repo / L".git", ec) || fs::exists(repo / L"CMakeLists.txt", ec))
         {
-            parts.push_back(lp2::maintenance::Leftovers(repo));
-            parts.push_back(lp2::maintenance::Tools(repo));
+            parts.push_back(el::maintenance::Leftovers(repo));
+            parts.push_back(el::maintenance::Tools(repo));
         }
-        parts.push_back(lp2::maintenance::Captures(s_dir));
+        parts.push_back(el::maintenance::Captures(s_dir));
         uint64_t total = 0;
         std::wstring list;
         for (auto& p : parts)
             if (p.bytes)
             {
                 total += p.bytes;
-                list += L"  \u2022 " + p.what + L": " + lp2::maintenance::Size(p.bytes) + L"\n";
+                list += L"  \u2022 " + p.what + L": " + el::maintenance::Size(p.bytes) + L"\n";
             }
         if (!total)
         {
-            MessageBoxW(s_window, L"Nothing to clean up.", L"Lost Planet 2 Launcher", MB_ICONINFORMATION);
+            MessageBoxW(s_window, L"Nothing to clean up.", L"Eat Lead Launcher", MB_ICONINFORMATION);
             return;
         }
         if (MessageBoxW(s_window,
-                        (L"Delete these?\n\n" + list + L"\nThat frees " + lp2::maintenance::Size(total) +
+                        (L"Delete these?\n\n" + list + L"\nThat frees " + el::maintenance::Size(total) +
                          L". The game keeps working, and your saves and settings stay. The next update downloads the "
                          L"tools again and rebuilds from scratch, so it takes as long as the first install.")
                             .c_str(),
-                        L"Lost Planet 2 Launcher - free up space", MB_YESNO | MB_ICONQUESTION) != IDYES)
+                        L"Eat Lead Launcher - free up space", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
         bool ok = true;
         for (auto& p : parts)
-            ok &= lp2::maintenance::Delete(p);
-        MessageBoxW(s_window, ok ? (L"Freed " + lp2::maintenance::Size(total) + L".").c_str()
+            ok &= el::maintenance::Delete(p);
+        MessageBoxW(s_window, ok ? (L"Freed " + el::maintenance::Size(total) + L".").c_str()
                                  : L"Some files couldn't be deleted (is something using them?).",
-                    L"Lost Planet 2 Launcher", ok ? MB_ICONINFORMATION : MB_ICONWARNING);
+                    L"Eat Lead Launcher", ok ? MB_ICONINFORMATION : MB_ICONWARNING);
     }
 
     // A small menu under a button.
     int ButtonMenu(int buttonId, std::initializer_list<std::pair<int, const wchar_t*>> items)
     {
-        std::vector<lp2::ui::MenuItem> list;
+        std::vector<el::ui::MenuItem> list;
         for (auto& [id, text] : items)
             list.push_back({ id, text ? text : L"", false });
-        return lp2::ui::PickFrom(s_window, list, lp2::ui::BelowValue(Item(buttonId)), TPM_LEFTALIGN);
+        return el::ui::PickFrom(s_window, list, el::ui::BelowValue(Item(buttonId)), TPM_LEFTALIGN);
     }
 
     void OpenSaves()
@@ -877,17 +877,17 @@ namespace
         std::error_code ec;
         if (!fs::exists(dir, ec))
         {
-            MessageBoxW(s_window, L"The shader cache is already empty.", L"Lost Planet 2 Launcher", MB_ICONINFORMATION);
+            MessageBoxW(s_window, L"The shader cache is already empty.", L"Eat Lead Launcher", MB_ICONINFORMATION);
             return;
         }
         if (MessageBoxW(s_window,
                         L"Delete the shader cache?\n\nIt is rebuilt as you play; effects stutter once more the "
                         L"first time they appear.",
-                        L"Lost Planet 2 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
+                        L"Eat Lead Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
         fs::remove_all(dir, ec);
         MessageBoxW(s_window, ec ? L"Some files could not be deleted (is the game running?)." : L"Shader cache cleared.",
-                    L"Lost Planet 2 Launcher", ec ? MB_ICONWARNING : MB_ICONINFORMATION);
+                    L"Eat Lead Launcher", ec ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
     // ---- Update check: the latest release on GitHub vs. this build ----
@@ -896,7 +896,7 @@ namespace
     std::string HttpsGet(const wchar_t* host, const wchar_t* path)
     {
         std::string body;
-        HINTERNET session = WinHttpOpen(L"Lost Planet 2-Launcher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+        HINTERNET session = WinHttpOpen(L"Eat Lead-Launcher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                         WINHTTP_NO_PROXY_BYPASS, 0);
         if (!session)
             return body;
@@ -957,15 +957,15 @@ namespace
     void UpdateNow()
     {
         fs::path repo = s_dir.parent_path().parent_path();   // <repo>\build\runtime
-        fs::path setup = s_dir / L"LostPlanet2Setup.exe";
+        fs::path setup = s_dir / L"EatLeadSetup.exe";
         std::error_code ec;
         if (!fs::exists(repo / L".git", ec) || !fs::exists(setup, ec))
         {
             MessageBoxW(s_window,
-                        L"This copy can't update itself (it isn't a built source folder with LostPlanet2Setup.exe). Download "
-                        L"LostPlanet2Setup.exe from the GitHub releases page and run it.",
-                        L"Lost Planet 2 Launcher", MB_ICONINFORMATION);
-            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/LostPlanet2-Recomp/releases/latest", nullptr,
+                        L"This copy can't update itself (it isn't a built source folder with EatLeadSetup.exe). Download "
+                        L"EatLeadSetup.exe from the GitHub releases page and run it.",
+                        L"Eat Lead Launcher", MB_ICONINFORMATION);
+            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/EatLead-Recomp/releases/latest", nullptr,
                           nullptr, SW_SHOWNORMAL);
             return;
         }
@@ -973,19 +973,19 @@ namespace
                         L"Update to the latest version?\n\nThe launcher closes, Setup downloads the new code and "
                         L"rebuilds (a few minutes, longer if the tools have to be downloaded again), then the launcher "
                         L"opens again. Your saves and settings stay. Close the game first.",
-                        L"Lost Planet 2 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
+                        L"Eat Lead Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
         SaveSettings();
         wchar_t tmp[MAX_PATH];
         GetTempPathW(MAX_PATH, tmp);
-        fs::path copy = fs::path(tmp) / L"LostPlanet2Setup-update.exe";
+        fs::path copy = fs::path(tmp) / L"EatLeadSetup-update.exe";
         fs::copy_file(setup, copy, fs::copy_options::overwrite_existing, ec);
         std::wstring cmd = L"\"" + copy.wstring() + L"\" --update \"" + repo.parent_path().wstring() + L"\"";
         STARTUPINFOW si{ sizeof(si) };
         PROCESS_INFORMATION pi{};
         if (ec || !CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, tmp, &si, &pi))
         {
-            MessageBoxW(s_window, L"Couldn't start Setup for the update.", L"Lost Planet 2 Launcher", MB_ICONWARNING);
+            MessageBoxW(s_window, L"Couldn't start Setup for the update.", L"Eat Lead Launcher", MB_ICONWARNING);
             return;
         }
         CloseHandle(pi.hThread);
@@ -1003,7 +1003,7 @@ namespace
         SetWindowTextW(Item(kUpdateText), L"Checking...");
         EnableWindow(Item(kCheckUpdates), FALSE);
         std::thread([] {
-            std::string json = HttpsGet(L"api.github.com", L"/repos/zonehammer/LostPlanet2-Recomp/releases/latest");
+            std::string json = HttpsGet(L"api.github.com", L"/repos/zonehammer/EatLead-Recomp/releases/latest");
             std::wstring* text = new std::wstring;
             size_t at = json.find("\"tag_name\"");
             size_t q1 = at == std::string::npos ? at : json.find('"', json.find(':', at) + 1);
@@ -1014,7 +1014,7 @@ namespace
             else
             {
                 std::string tag = json.substr(q1 + 1, q2 - q1 - 1);
-                std::vector<int> latest = VersionNumbers(tag), mine = VersionNumbers(LP2_VERSION);
+                std::vector<int> latest = VersionNumbers(tag), mine = VersionNumbers(EL_VERSION);
                 std::wstring wtag(tag.begin(), tag.end());
                 if (latest > mine)
                 {
@@ -1028,7 +1028,7 @@ namespace
         }).detach();
     }
 
-    // ---- Bug report: lostplanet2.log, lostplanet2.ini, xenia_gpu.log and system info in a zip ----
+    // ---- Bug report: eatlead.log, eatlead.ini, xenia_gpu.log and system info in a zip ----
     std::wstring RegString(const wchar_t* key, const wchar_t* value)
     {
         wchar_t buf[256] = {};
@@ -1044,12 +1044,12 @@ namespace
         fs::path dir = s_dir / L"bug-report";
         fs::remove_all(dir, ec);
         fs::create_directories(dir, ec);
-        for (const wchar_t* name : { L"lostplanet2.log", L"lostplanet2.ini", L"xenia_gpu.log", L"profile.txt" })
+        for (const wchar_t* name : { L"eatlead.log", L"eatlead.ini", L"xenia_gpu.log", L"profile.txt" })
             if (fs::exists(s_dir / name, ec))
                 fs::copy_file(s_dir / name, dir / name, fs::copy_options::overwrite_existing, ec);
         {
             std::wofstream info(dir / L"system.txt");
-            info << L"Lost Planet 2 Recomp " << std::wstring(LP2_VERSION, LP2_VERSION + std::strlen(LP2_VERSION)) << L"\n";
+            info << L"Eat Lead Recomp " << std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION)) << L"\n";
             const wchar_t* nt = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
             info << L"Windows: " << RegString(nt, L"ProductName") << L" " << RegString(nt, L"DisplayVersion")
                  << L" build " << RegString(nt, L"CurrentBuild") << L"\n";
@@ -1067,7 +1067,7 @@ namespace
         SYSTEMTIME t;
         GetLocalTime(&t);
         wchar_t name[64];
-        std::swprintf(name, 64, L"LostPlanet2-bug-report-%04d%02d%02d-%02d%02d.zip", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+        std::swprintf(name, 64, L"EatLead-bug-report-%04d%02d%02d-%02d%02d.zip", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
         fs::path zip = s_dir / name;
         std::wstring cmd = L"powershell -NoProfile -NonInteractive -Command \"Compress-Archive -Force -Path '" +
                            (dir / L"*").wstring() + L"' -DestinationPath '" + zip.wstring() + L"'\"";
@@ -1086,7 +1086,7 @@ namespace
         if (!ok || !fs::exists(zip, ec))
         {
             MessageBoxW(s_window, (L"Couldn't make the zip. The files are in:\n" + dir.wstring()).c_str(),
-                        L"Lost Planet 2 Launcher", MB_ICONWARNING);
+                        L"Eat Lead Launcher", MB_ICONWARNING);
             ShellExecuteW(s_window, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return;
         }
@@ -1098,12 +1098,12 @@ namespace
                          L" (logs, settings and system info - nothing else).\n\nOpen the GitHub issue page to "
                          L"report the bug? Attach the zip and describe what happened.")
                             .c_str(),
-                        L"Lost Planet 2 Launcher", MB_YESNO | MB_ICONINFORMATION) == IDYES)
-            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/LostPlanet2-Recomp/issues/new", nullptr, nullptr,
+                        L"Eat Lead Launcher", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/EatLead-Recomp/issues/new", nullptr, nullptr,
                           SW_SHOWNORMAL);
     }
 
-    // ---- Monitor choice (lostplanet2.ini monitor = \\.\DISPLAYn; empty = the main display) ----
+    // ---- Monitor choice (eatlead.ini monitor = \\.\DISPLAYn; empty = the main display) ----
     std::vector<std::wstring> s_monitors;   // device names, in the combo's order after "Main display"
 
     void FillMonitors(HWND combo, const std::string& chosen)
@@ -1159,7 +1159,7 @@ namespace
         s_toolWindow = CreateWindowExW(0, cls, title, style, (owner.left + owner.right - ww) / 2,
                                        (owner.top + owner.bottom - hh) / 2, ww, hh, s_window, nullptr,
                                        GetModuleHandleW(nullptr), nullptr);
-        lp2::theme::DarkTitleBar(s_toolWindow);
+        el::theme::DarkTitleBar(s_toolWindow);
         return s_toolWindow;
     }
 
@@ -1179,7 +1179,7 @@ namespace
         std::ifstream in(s_hddDir / "achievements_list.txt");
         if (!in)
         {
-            MessageBoxW(s_window, L"No achievements list yet: start the game once and it is written.", L"Lost Planet 2 Launcher",
+            MessageBoxW(s_window, L"No achievements list yet: start the game once and it is written.", L"Eat Lead Launcher",
                         MB_ICONINFORMATION);
             return;
         }
@@ -1228,12 +1228,12 @@ namespace
         std::stable_sort(rows.begin(), rows.end(), [](const Row& x, const Row& y) { return x.unlocked > y.unlocked; });
         wchar_t title[128];
         std::swprintf(title, 128, L"Achievements: %d of %d, %d of %d G", got, total, pts, totalPts);
-        HWND w = OpenTool(L"LostPlanet2LauncherTool", title, 640, 420);
+        HWND w = OpenTool(L"EatLeadLauncherTool", title, 640, 420);
         HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_NOSORTHEADER,
                                     S(8), S(8), S(624), S(404), w, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(list, WM_SETFONT, WPARAM(s_font), TRUE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT);
-        lp2::theme::Style(list);
+        el::theme::Style(list);
         const struct { const wchar_t* name; int width; } cols[] = {
             { L"Achievement", 170 }, { L"Description", 300 }, { L"G", 40 }, { L"Unlocked", 90 },
         };
@@ -1351,13 +1351,13 @@ namespace
         case WM_CTLCOLOREDIT:
         {
             LRESULT r = 0;
-            lp2::theme::CtlColor(msg, wp, lp, r);
+            el::theme::CtlColor(msg, wp, lp, r);
             return r;
         }
         case WM_NOTIFY:
         {
             LRESULT r = 0;
-            if (lp2::theme::Notify(lp, r))
+            if (el::theme::Notify(lp, r))
                 return r;
             break;
         }
@@ -1374,7 +1374,7 @@ namespace
         if (!s_xinput)
             if (HMODULE x = LoadLibraryW(L"xinput1_4.dll"); x || (x = LoadLibraryW(L"xinput9_1_0.dll")))
                 s_xinput = reinterpret_cast<XInputGetStateFn>(reinterpret_cast<void*>(GetProcAddress(x, "XInputGetState")));
-        HWND w = OpenTool(L"LostPlanet2LauncherTool", L"Controller test", 460, 300);
+        HWND w = OpenTool(L"EatLeadLauncherTool", L"Controller test", 460, 300);
         HWND t = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, S(12), S(10), S(436), S(280), w,
                                  reinterpret_cast<HMENU>(intptr_t(kPadText)), GetModuleHandleW(nullptr), nullptr);
         HFONT mono = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY,
@@ -1391,7 +1391,7 @@ namespace
         auto clampIni = [&](const char* key, int def, int lo, int hi) {
             return std::min(std::max(ini.Get(key, def), lo), hi);
         };
-        using lp2::ui::Kind;
+        using el::ui::Kind;
         AddSection(L"General", L"Language, button prompts and saves.");
         {
             static const int kLanguageIds[] = { 0, 1, 3, 4, 5, 6 };
@@ -1448,8 +1448,8 @@ namespace
                               L"The game's own speed is 30 FPS; higher rates keep game time correct.");
         if (fpsIndex < 0)
         {
-            // A custom rate from lostplanet2.ini: keep it as its own choice.
-            std::wstring text = std::to_wstring(fps) + L" (lostplanet2.ini)";
+            // A custom rate from eatlead.ini: keep it as its own choice.
+            std::wstring text = std::to_wstring(fps) + L" (eatlead.ini)";
             SendMessageW(fpsCombo, CB_ADDSTRING, 0, LPARAM(text.c_str()));
             s_fpsValues.push_back(fps);
             fpsIndex = int(s_fpsValues.size()) - 1;
@@ -1484,12 +1484,12 @@ namespace
         Button(kReportBug, L"Report a bug", L"Open", L"Gathers the logs and opens the bug report page.");
         Button(kAchievements, L"Achievements", L"Show", L"What you have unlocked so far.");
 
-        lp2::ui::Make(s_window, Kind::Help, kHelp, L"", 40, lp2::ui::kHintY + 6, 1840, lp2::ui::kFootY - lp2::ui::kHintY - 12);
-        lp2::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 48, 984, 300, 60,
+        el::ui::Make(s_window, Kind::Help, kHelp, L"", 40, el::ui::kHintY + 6, 1840, el::ui::kFootY - el::ui::kHintY - 12);
+        el::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 48, 984, 300, 60,
                       L"For handheld PCs (Ryzen Z1 Extreme and similar): 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
-        lp2::ui::Make(s_window, Kind::Note, kUpdateText, L"", 384, 976, 1130, 36);
-        lp2::ui::Make(s_window, Kind::Note, kStatus, L"", 384, 1016, 1130, 36);
-        lp2::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1548, 966, 324, 96, L"Saves your settings and starts Lost Planet 2.");
+        el::ui::Make(s_window, Kind::Note, kUpdateText, L"", 384, 976, 1130, 36);
+        el::ui::Make(s_window, Kind::Note, kStatus, L"", 384, 1016, 1130, 36);
+        el::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1548, 966, 324, 96, L"Saves your settings and starts Eat Lead.");
         for (int i = int(s_sections.size()); i-- > 0;)   // the sections come first for Tab and the arrow keys
             SetWindowPos(Item(kTabFirst + i), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         ShowSection(0);
@@ -1503,7 +1503,7 @@ namespace
         pad.window = s_window;
         pad.testText = kPadText;
         pad.tabEnter = VK_RIGHT;
-        pad.lit = [] { return lp2::ui::s_lit; };
+        pad.lit = [] { return el::ui::s_lit; };
         pad.tab = [] { return Item(kTabFirst + s_section); };
         pad.section = [](int by) {
             const int count = int(s_sections.size());
@@ -1517,8 +1517,8 @@ namespace
         pad.menuAt = [] {
             HWND row = GetFocus();
             const bool ours = row && GetParent(row) == s_window;
-            lp2::ui::RowData* d = ours ? lp2::ui::Data(row) : nullptr;
-            return d && d->kind == lp2::ui::Kind::List ? d->value : 0;
+            el::ui::RowData* d = ours ? el::ui::Data(row) : nullptr;
+            return d && d->kind == el::ui::Kind::List ? d->value : 0;
         };
         pad.changed = [](bool connected, bool playstation) {
             s_padGuide = launcher_pad::Guide(connected, playstation);
@@ -1585,7 +1585,7 @@ namespace
             break;
         case WM_MEASUREITEM:
         case WM_DRAWITEM:
-            if (lp2::ui::MenuMessage(msg, lp))
+            if (el::ui::MenuMessage(msg, lp))
                 return TRUE;
             break;
         case WM_ERASEBKGND: return 1;
@@ -1593,8 +1593,8 @@ namespace
         {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
-            if (lp2::ui::s_wall)
-                BitBlt(dc, 0, 0, lp2::ui::s_wall->w, lp2::ui::s_wall->h, lp2::ui::s_wall->dc, 0, 0, SRCCOPY);
+            if (el::ui::s_wall)
+                BitBlt(dc, 0, 0, el::ui::s_wall->w, el::ui::s_wall->h, el::ui::s_wall->dc, 0, 0, SRCCOPY);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -1605,7 +1605,7 @@ namespace
             EnableWindow(Item(kCheckUpdates), TRUE);
             if (s_updateAvailable)
                 {
-                lp2::ui::Data(Item(kCheckUpdates))->button = L"Update now";
+                el::ui::Data(Item(kCheckUpdates))->button = L"Update now";
                 InvalidateRect(Item(kCheckUpdates), nullptr, FALSE);
             }
             return 0;
@@ -1631,16 +1631,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wchar_t self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     s_dir = fs::path(self).parent_path();
-    s_iniPath = s_dir / "lostplanet2.ini";
+    s_iniPath = s_dir / "eatlead.ini";
     s_gameDir = FindGame();
     s_hddDir = s_gameDir.empty() ? s_dir / "game" / "hdd" : s_gameDir.parent_path() / "hdd";
-    // First start (no lostplanet2.ini yet): resolution and anti-aliasing to suit the
+    // First start (no eatlead.ini yet): resolution and anti-aliasing to suit the
     // graphics card, rather than the same for every PC.
     std::wstring firstStartNote;
     if (!fs::exists(s_iniPath))
     {
-        lp2::gpu_info::Info gpu = lp2::gpu_info::Query();
-        lp2::gpu_info::Recommended r = lp2::gpu_info::Recommend(gpu);
+        el::gpu_info::Info gpu = el::gpu_info::Query();
+        el::gpu_info::Recommended r = el::gpu_info::Recommend(gpu);
         s_ini.Set("resolution_scale", r.scale);
         s_ini.Set("antialiasing", r.aa);
         s_ini.Set("filter", r.filter);
@@ -1651,7 +1651,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     s_ini.Load(s_iniPath);
 
     // The smaller windows need up to 640 x 490 at 100%.
-    const lp2::theme::Screen screen = lp2::theme::FitScreen(640, 490);
+    const el::theme::Screen screen = el::theme::FitScreen(640, 490);
     s_scale = screen.fit;
     s_font = screen.font;
 
@@ -1659,33 +1659,33 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = lp2::theme::BgBrush();
-    wc.lpszClassName = L"LostPlanet2Launcher";
+    wc.hbrBackground = el::theme::BgBrush();
+    wc.lpszClassName = L"EatLeadLauncher";
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
     WNDCLASSEXW kc = wc;
     kc.lpfnWndProc = KeysProc;
-    kc.lpszClassName = L"LostPlanet2LauncherKeys";
+    kc.lpszClassName = L"EatLeadLauncherKeys";
     RegisterClassExW(&kc);
     WNDCLASSEXW tc = wc;
     tc.lpfnWndProc = ToolProc;
-    tc.lpszClassName = L"LostPlanet2LauncherTool";
+    tc.lpszClassName = L"EatLeadLauncherTool";
     RegisterClassExW(&tc);
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    lp2::ui::Register(instance);
+    el::ui::Register(instance);
     // 1080 x 608 at 100%; smaller on screens too short for it.
-    lp2::ui::s_k = float(std::min({ 0.5625 * screen.scale, screen.h / 1080.0, screen.w / 1920.0 }));
+    el::ui::s_k = float(std::min({ 0.5625 * screen.scale, screen.h / 1080.0, screen.w / 1920.0 }));
     PaintBackground();
-    RECT rc{ 0, 0, lp2::ui::K(1920), lp2::ui::K(1080) };
+    RECT rc{ 0, 0, el::ui::K(1920), el::ui::K(1080) };
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     AdjustWindowRect(&rc, style, FALSE);
     int w = rc.right - rc.left, h = rc.bottom - rc.top;
-    std::wstring title = L"Lost Planet 2 Recompiled " + std::wstring(LP2_VERSION, LP2_VERSION + std::strlen(LP2_VERSION));
+    std::wstring title = L"Eat Lead Recompiled " + std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION));
     s_window = CreateWindowExW(0, wc.lpszClassName, title.c_str(), style,
                                (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h,
                                nullptr, nullptr, instance, nullptr);
-    lp2::theme::DarkTitleBar(s_window);
+    el::theme::DarkTitleBar(s_window);
     s_parent = s_window;
     BuildControls();
     if (!firstStartNote.empty())
@@ -1703,7 +1703,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                 if (i + 2 < argc)   // --snapshot <file.png> <section>
                     ShowSection(_wtoi(argv[i + 2]));
                 if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < s_sections[size_t(s_section)].rows.size())   // ... <chosen row>
-                    lp2::ui::Light(s_sections[size_t(s_section)].rows[size_t(_wtoi(argv[i + 3]))]);
+                    el::ui::Light(s_sections[size_t(s_section)].rows[size_t(_wtoi(argv[i + 3]))]);
                 UpdateWindow(s_window);
                 MSG pending;
                 for (int n = 0; n < 50 && PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE); n++)
@@ -1711,7 +1711,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                     TranslateMessage(&pending);
                     DispatchMessageW(&pending);
                 }
-                int code = lp2::theme::SaveSnapshot(s_window, argv[i + 1]) ? 0 : 1;
+                int code = el::theme::SaveSnapshot(s_window, argv[i + 1]) ? 0 : 1;
                 LocalFree(argv);
                 return code;
             }

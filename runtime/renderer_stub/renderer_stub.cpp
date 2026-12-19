@@ -1,7 +1,7 @@
-// Built instead of the renderer when LP2_RENDERER is OFF.
+// Built instead of the renderer when EL_RENDERER is OFF.
 #include "gpu/renderer.h"
 
-namespace lp2::renderer
+namespace el::renderer
 {
     bool Enabled() { return false; }
     bool Start(uint8_t*, uint32_t) { return false; }

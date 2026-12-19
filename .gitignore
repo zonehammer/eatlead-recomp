@@ -16,7 +16,7 @@
 *.log
 __pycache__/
 /frames/
-/lostplanet2.ini
+/eatlead.ini
 /profile.txt
 
 # ---- Packaged builds (contain code translated from the game) ----
@@ -25,7 +25,7 @@ __pycache__/
 
 # Your own launcher icon (may be game artwork: keep it out of git)
 /launcher/launcher.ico
-/lp2_image.bin
+/el_image.bin
 /soak/
 
 # Fetched by tools/fetch_deps.py

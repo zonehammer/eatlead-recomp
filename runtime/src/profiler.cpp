@@ -1,11 +1,11 @@
 // Sampling profiler for performance work (Windows).
 //
-// F10 (or LP2_PROFILE=<seconds>[,<start delay>]) samples every thread of the
+// F10 (or EL_PROFILE=<seconds>[,<start delay>]) samples every thread of the
 // process about 1000 times a second: each thread is suspended, its instruction
 // pointer and a few unwound return addresses are recorded, and it is resumed.
 // On stop, profile.txt gets per-thread totals and the most frequent call
 // chains as module-relative addresses; tools/resolve_profile.py turns those
-// into function names with the linker map (build/runtime/LostPlanet2Recomp.map), where
+// into function names with the linker map (build/runtime/EatLeadRecomp.map), where
 // recompiled guest functions appear as __imp__sub_XXXXXXXX.
 #include "profiler.h"
 #include "kernel/threads.h"
@@ -30,7 +30,7 @@
 #include <timeapi.h>
 #endif
 
-namespace lp2::profiler
+namespace el::profiler
 {
 #ifdef _WIN32
     namespace
@@ -283,7 +283,7 @@ namespace lp2::profiler
 
     void StartFromEnv()
     {
-        const char* v = std::getenv("LP2_PROFILE");
+        const char* v = std::getenv("EL_PROFILE");
         if (!v)
             return;
         double seconds = std::atof(v), delay = 0;
