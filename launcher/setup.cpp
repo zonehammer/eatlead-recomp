@@ -5,7 +5,7 @@
 //   1. gets the tools: Git, CMake, Ninja, Clang (llvm-mingw) and Python - the
 //      ones already installed are used, the rest are downloaded (latest
 //      releases, from GitHub and nuget.org) into <folder>\tools,
-//   2. clones (or updates) github.com/zonehammer/EatLead-Recomp into <folder>\eatlead-recomp
+//   2. clones (or updates) github.com/zonehammer/eatlead-recomp into <folder>\eatlead-recomp
 //      and checks out the latest release,
 //   3. runs tools\build.py --iso <ISO or folder> there (extract or copy, recompile, build),
 //   4. adds a desktop shortcut to the launcher, and if asked, deletes what only
@@ -57,7 +57,7 @@ namespace fs = std::filesystem;
 namespace
 {
     constexpr wchar_t kTitle[] = L"Eat Lead Recompiled Setup";
-    constexpr char kRepoUrl[] = "https://github.com/zonehammer/EatLead-Recomp.git";
+    constexpr char kRepoUrl[] = "https://github.com/zonehammer/eatlead-recomp.git";
 
     enum
     {
@@ -375,7 +375,7 @@ namespace
     std::wstring LatestReleaseTag()
     {
         std::string json;
-        if (!Get(L"https://api.github.com/repos/zonehammer/EatLead-Recomp/releases/latest", &json, nullptr))
+        if (!Get(L"https://api.github.com/repos/zonehammer/eatlead-recomp/releases/latest", &json, nullptr))
             return {};
         std::smatch m;
         std::regex tag("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");

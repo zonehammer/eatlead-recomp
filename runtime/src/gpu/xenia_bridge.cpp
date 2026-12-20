@@ -25,6 +25,7 @@
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG   // the logo (launcher_banner.jpg)
 #define STBI_NO_STDIO
 #include "stb_image.h"
 #define STB_IMAGE_WRITE_STATIC
@@ -458,6 +459,39 @@ namespace
     std::chrono::steady_clock::time_point s_popupStart;
     std::map<uint32_t, std::unique_ptr<xe::ui::ImmediateTexture>> s_icons;
 
+    // The logo for the F1 menu's heading (launcher_banner.jpg next to the exe, the
+    // project's own art, as the launcher shows it); null if there is none.
+    xe::ui::ImmediateTexture* Logo(float* aspect)
+    {
+        static std::unique_ptr<xe::ui::ImmediateTexture> s_logo;
+        static float s_aspect = 1;
+        static bool s_tried = false;
+        if (!s_tried && s_immediateDrawer)
+        {
+            s_tried = true;
+            int w = 0, h = 0, n = 0;
+            std::string path = el::os::ExeDir() + "/launcher_banner.jpg";
+            std::vector<uint8_t> data;
+            if (FILE* f = std::fopen(path.c_str(), "rb"))
+            {
+                std::fseek(f, 0, SEEK_END);
+                data.resize(size_t(std::max(0L, std::ftell(f))));
+                std::fseek(f, 0, SEEK_SET);
+                data.resize(std::fread(data.data(), 1, data.size(), f));
+                std::fclose(f);
+            }
+            if (stbi_uc* rgba = data.empty() ? nullptr : stbi_load_from_memory(data.data(), int(data.size()), &w, &h, &n, 4))
+            {
+                s_logo = s_immediateDrawer->CreateTexture(uint32_t(w), uint32_t(h), xe::ui::ImmediateTextureFilter::kLinear, false, rgba);
+                s_aspect = float(w) / float(std::max(1, h));
+                stbi_image_free(rgba);
+            }
+            el::renderer_host::Log(("Overlay: logo " + path + (s_logo ? " loaded" : " not found")).c_str());
+        }
+        *aspect = s_aspect;
+        return s_logo.get();
+    }
+
     xe::ui::ImmediateTexture* AchievementIcon(uint32_t imageId)
     {
         auto it = s_icons.find(imageId);
@@ -556,6 +590,7 @@ namespace
             }
             else
             {
+                UntiltMouse(io);
                 s_settingsShown = false;
                 DrawQuitHint(io, scale);
                 DrawPhoto(io, scale);
@@ -588,6 +623,7 @@ namespace
         static inline int s_pendingVert = 0;
         static inline bool s_footFromRing = false;
         static inline float s_padScroll = 0;
+        static inline float s_tiltIn = 1;   // the panel swinging in, 0 to 1
 
         static inline uint16_t s_entryPressed = 0;   // buttons just pressed, for the text entry screen
         static inline bool s_entryArmed = false;     // false until the button that opened it is let go
@@ -1229,7 +1265,17 @@ namespace
         }
         // One of the game's menu plates: dark brown, its top edge stepping up near the right as the
         // game's do; the chosen one is lit cream.
+        // A plate is a thick slab: its face, the edge below it and its shadow; the lit one
+        // stands proud of the others.
         static void Plate(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool lit, bool hot = false, float alpha = 1)
+        {
+            float h = hi.y - lo.y, th = std::max(2.0f, h * 0.13f), lift = lit ? th * 0.7f : hot ? th * 0.3f : 0;
+            dl->AddRectFilled(ImVec2(lo.x + th * 0.6f, lo.y + th * 1.4f - lift * 0.3f), ImVec2(hi.x + th * 0.8f, hi.y + th * 0.5f),
+                              IM_COL32(0, 0, 0, int((lit ? 110 : 70) * alpha)), th);
+            PlateFace(dl, ImVec2(lo.x, lo.y + th - lift), ImVec2(hi.x, hi.y - lift), lit, hot, alpha, true);   // the edge
+            PlateFace(dl, ImVec2(lo.x, lo.y - lift), ImVec2(hi.x, hi.y - th - lift), lit, hot, alpha, false);
+        }
+        static void PlateFace(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool lit, bool hot, float alpha, bool edge)
         {
             float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f), h = hi.y - lo.y;
             float step = std::min(h * 0.32f, em * 0.55f), sx = lo.x + (hi.x - lo.x) * 0.66f;
@@ -1237,7 +1283,12 @@ namespace
                             ImVec2(lo.x, hi.y) };
             ImU32 top = lit ? IM_COL32(250, 238, 206, 255) : hot ? IM_COL32(104, 74, 56, 255) : IM_COL32(86, 60, 45, 255);
             ImU32 bottom = lit ? IM_COL32(196, 172, 128, 255) : hot ? IM_COL32(70, 48, 36, 255) : IM_COL32(56, 38, 29, 255);
-            if (lit)   // the glow the game's lit plate has
+            if (edge)
+            {
+                top = lit ? IM_COL32(150, 118, 76, 255) : IM_COL32(40, 26, 19, 255);
+                bottom = lit ? IM_COL32(104, 80, 50, 255) : IM_COL32(24, 15, 11, 255);
+            }
+            if (lit && !edge)   // the glow the game's lit plate has
                 for (int i = 1; i <= 3; i++)
                     dl->AddRectFilled(ImVec2(lo.x - i * 2 * u, lo.y - i * 2 * u), ImVec2(hi.x + i * 2 * u, hi.y + i * 2 * u),
                                       IM_COL32(255, 236, 190, int(18 * alpha)), em * 0.2f);
@@ -1248,6 +1299,8 @@ namespace
             dl->AddConvexPolyFilled(a, 4, IM_COL32(255, 255, 255, int(255 * alpha)));
             dl->AddConvexPolyFilled(b, 5, IM_COL32(255, 255, 255, int(255 * alpha)));
             ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, lo, ImVec2(lo.x, hi.y), top, bottom);
+            if (edge)
+                return;
             dl->AddPolyline(p, 4, lit ? IM_COL32(255, 250, 232, int(255 * alpha)) : IM_COL32(150, 116, 90, int(170 * alpha)), 0, 1.5f * u);
             dl->AddLine(ImVec2(lo.x, hi.y), hi, IM_COL32(24, 16, 12, int(255 * alpha)), 1.5f * u);
             dl->AddLine(hi, ImVec2(hi.x, lo.y), IM_COL32(30, 20, 14, int(200 * alpha)), u);
@@ -1508,6 +1561,220 @@ namespace
             ImGui::TextColored(ImVec4(0.98f, 0.66f, 0.30f, 1.0f), "%s", text);   // thermal orange: needs attention
             ImGui::PopTextWrapPos();
             s_rowAt.y = ImGui::GetItemRectMax().y + em * 0.35f;
+        }
+
+
+        // ---- The menu as a 3D panel, as the game shows its own: a thick steel slab turned a
+        // little away from the screen (the left side nearer), with lighting and a shadow ----
+        // The panel is drawn flat, then every vertex of its windows (the menu, its options
+        // list and its pop-ups) goes through Project(); the mouse goes back through Unproject()
+        // so it lands on what it points at.
+        struct Tilt
+        {
+            ImVec2 c{ 0, 0 }, half{ 1, 1 };
+            float yaw = 0, pitch = 0, dist = 1, scale = 1;
+            float cy = 1, sy = 0, cp = 1, sp = 0;
+            bool on = false;
+
+            void Set(ImVec2 centre, ImVec2 halfSize, float yawDeg, float pitchDeg, ImVec2 fit)
+            {
+                c = centre, half = halfSize, yaw = yawDeg * 0.0174533f, pitch = pitchDeg * 0.0174533f;
+                cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+                dist = half.x * 4.2f;
+                scale = 1;
+                // Its own size, smaller only if the turn would push it off the screen.
+                float ex = 0, ey = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    ImVec2 q = Project(ImVec2(c.x + (i & 1 ? half.x : -half.x), c.y + (i & 2 ? half.y : -half.y)));
+                    ex = std::max(ex, std::fabs(q.x - c.x)), ey = std::max(ey, std::fabs(q.y - c.y));
+                }
+                scale = std::min({ 1.0f, fit.x / std::max(1.0f, ex), fit.y / std::max(1.0f, ey) });
+                on = true;
+            }
+            // z: depth behind the panel's face.
+            ImVec2 Project(ImVec2 p, float z = 0) const
+            {
+                float x = p.x - c.x, y = p.y - c.y;
+                float X = x * cy - z * sy, Z1 = x * sy + z * cy;
+                float Y = y * cp - Z1 * sp, Zf = y * sp + Z1 * cp;
+                float d = std::max(dist * 0.2f, dist + Zf), k = scale * dist / d;
+                return ImVec2(c.x + X * k, c.y + Y * k);
+            }
+            ImVec2 Unproject(ImVec2 q) const
+            {
+                float U = (q.x - c.x) / scale, V = (q.y - c.y) / scale, D = dist;
+                float a11 = D * cy - U * sy * cp, a12 = -U * sp, b1 = U * D;
+                float a21 = V * sy * cp + D * sy * sp, a22 = V * sp - D * cp, b2 = -V * D;
+                float det = a11 * a22 - a12 * a21;
+                if (std::fabs(det) < 1e-6f)
+                    return q;
+                return ImVec2(c.x + (b1 * a22 - a12 * b2) / det, c.y + (a11 * b2 - a21 * b1) / det);
+            }
+            // Light from the upper left: the near side a touch brighter.
+            float Light(ImVec2 p) const
+            {
+                float x = (p.x - c.x) / half.x, y = (p.y - c.y) / half.y;
+                return std::clamp(1.04f - 0.07f * x - 0.04f * y, 0.85f, 1.12f);
+            }
+        };
+        static Tilt& TiltNow() { static Tilt t; return t; }   // (a static member can't be of a type nested in the class)
+        static inline ImVec2 s_mouseRaw{ -FLT_MAX, -FLT_MAX }, s_mouseFlat{ -FLT_MAX, -FLT_MAX };
+
+        // The mouse in the flat menu's terms. Xenia sets io.MousePos only when the mouse
+        // moves, so the flat position stays until it moves again (and the next frame's
+        // hover tests use it).
+        static void TiltMouse(ImGuiIO& io)
+        {
+            if (!TiltNow().on || io.MousePos.x <= -FLT_MAX * 0.5f)
+                return;
+            if (io.MousePos.x == s_mouseFlat.x && io.MousePos.y == s_mouseFlat.y)
+                return;
+            s_mouseRaw = io.MousePos;
+            s_mouseFlat = io.MousePos = TiltNow().Unproject(io.MousePos);
+            // It moved since this frame's hover test: test again, as ImGui does.
+            ImGuiContext& g = *GImGui;
+            g.HoveredWindow = g.HoveredWindowUnderMovingWindow = nullptr;
+            for (int i = g.Windows.Size - 1; i >= 0; i--)
+            {
+                ImGuiWindow* w = g.Windows[i];
+                if (!w->WasActive || w->Hidden || (w->Flags & ImGuiWindowFlags_NoMouseInputs))
+                    continue;
+                ImRect bb(w->OuterRectClipped);
+                bb.Expand(g.Style.TouchExtraPadding);
+                if (bb.Contains(io.MousePos))
+                {
+                    g.HoveredWindow = g.HoveredWindowUnderMovingWindow = w;
+                    break;
+                }
+            }
+        }
+        // The menu closed: the mouse back where it really is.
+        static void UntiltMouse(ImGuiIO& io)
+        {
+            if (TiltNow().on && io.MousePos.x == s_mouseFlat.x && io.MousePos.y == s_mouseFlat.y)
+                io.MousePos = s_mouseRaw;
+            s_mouseFlat = ImVec2(-FLT_MAX, -FLT_MAX);
+            TiltNow().on = false;
+        }
+
+        static void TiltList(ImDrawList* list, float alpha)
+        {
+            for (ImDrawVert& v : list->VtxBuffer)
+            {
+                float l = TiltNow().Light(v.pos);
+                auto ch = [&](int shift) { return ImU32(std::min(255.0f, float((v.col >> shift) & 0xFF) * l)) << shift; };
+                ImU32 a = ImU32(float((v.col >> IM_COL32_A_SHIFT) & 0xFF) * alpha) << IM_COL32_A_SHIFT;
+                v.col = ch(IM_COL32_R_SHIFT) | ch(IM_COL32_G_SHIFT) | ch(IM_COL32_B_SHIFT) | a;
+                v.pos = TiltNow().Project(v.pos);
+            }
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            for (ImDrawCmd& cmd : list->CmdBuffer)
+            {
+                ImVec2 lo(FLT_MAX, FLT_MAX), hi(-FLT_MAX, -FLT_MAX);
+                for (int i = 0; i < 4; i++)
+                {
+                    ImVec2 q = TiltNow().Project(ImVec2(i & 1 ? cmd.ClipRect.z : cmd.ClipRect.x, i & 2 ? cmd.ClipRect.w : cmd.ClipRect.y));
+                    lo = ImMin(lo, q), hi = ImMax(hi, q);
+                }
+                cmd.ClipRect = ImVec4(std::max(0.0f, lo.x), std::max(0.0f, lo.y), std::min(screen.x, hi.x + 1), std::min(screen.y, hi.y + 1));
+            }
+        }
+        // Every window of the menu, after it is drawn.
+        static void TiltWindows(ImGuiWindow* root, float alpha)
+        {
+            ImGuiContext& g = *GImGui;
+            for (ImGuiWindow* w : g.Windows)
+                if (w->LastFrameActive == g.FrameCount && w->DrawList &&
+                    (w == root || w->RootWindow == root || w->RootWindowPopupTree == root))
+                    TiltList(w->DrawList, alpha);
+        }
+
+        // Behind the panel (the background list, not tilted by TiltWindows): the blueprint
+        // room the game's menus float in, the panel's shadow and its steel edges.
+        static void DrawRoom(ImDrawList* bg, ImVec2 lo, ImVec2 hi, float cut, float thick, float alpha)
+        {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
+            auto A = [&](int a) { return int(float(a) * alpha); };
+            bg->AddRectFilledMultiColor(ImVec2(0, 0), screen, IM_COL32(58, 70, 84, A(236)), IM_COL32(58, 70, 84, A(236)),
+                                        IM_COL32(20, 25, 32, A(246)), IM_COL32(20, 25, 32, A(246)));
+            // A floor and a wallZ wall, gridded like the game's half-built levels.
+            const float w = hi.x - lo.x, h = hi.y - lo.y, wallZ = w * 1.6f, floorY = hi.y + h * 0.18f, cell = em * 3.2f;
+            for (int i = -40; i <= 40; i++)
+            {
+                float x = TiltNow().c.x + i * cell;
+                ImVec2 a = TiltNow().Project(ImVec2(x, floorY), -w * 0.3f), b = TiltNow().Project(ImVec2(x, floorY), wallZ);
+                bg->AddLine(a, b, IM_COL32(205, 222, 236, A(i % 4 ? 18 : 40)), u);
+                ImVec2 c = TiltNow().Project(ImVec2(x, floorY), wallZ), d = TiltNow().Project(ImVec2(x, floorY - h * 3), wallZ);
+                bg->AddLine(c, d, IM_COL32(205, 222, 236, A(i % 4 ? 14 : 30)), u);
+            }
+            for (int j = 0; j <= 30; j++)
+            {
+                float z = -w * 0.3f + j * cell * 1.5f;
+                if (z > wallZ)
+                    break;
+                ImVec2 a = TiltNow().Project(ImVec2(TiltNow().c.x - cell * 40, floorY), z), b = TiltNow().Project(ImVec2(TiltNow().c.x + cell * 40, floorY), z);
+                bg->AddLine(a, b, IM_COL32(205, 222, 236, A(j % 4 ? 16 : 36)), u);
+            }
+            for (int j = 0; j < 30; j++)
+            {
+                float y = floorY - j * cell;
+                ImVec2 a = TiltNow().Project(ImVec2(TiltNow().c.x - cell * 40, y), wallZ), b = TiltNow().Project(ImVec2(TiltNow().c.x + cell * 40, y), wallZ);
+                bg->AddLine(a, b, IM_COL32(205, 222, 236, A(j % 4 ? 14 : 30)), u);
+            }
+
+            // The panel's outline (cut corners), front and back.
+            const ImVec2 o[8] = { ImVec2(lo.x + cut, lo.y), ImVec2(hi.x - cut, lo.y), ImVec2(hi.x, lo.y + cut), ImVec2(hi.x, hi.y - cut),
+                                  ImVec2(hi.x - cut, hi.y), ImVec2(lo.x + cut, hi.y), ImVec2(lo.x, hi.y - cut), ImVec2(lo.x, lo.y + cut) };
+            ImVec2 f[8], b[8], s[8];
+            for (int i = 0; i < 8; i++)
+            {
+                f[i] = TiltNow().Project(o[i]), b[i] = TiltNow().Project(o[i], thick);
+                s[i] = TiltNow().Project(ImVec2(o[i].x + em * 1.2f, floorY), (o[i].y - lo.y) / h * em * 6 + thick);   // on the floor
+            }
+            // Its shadow on the floor, soft.
+            for (int k = 3; k >= 1; k--)
+            {
+                ImVec2 sh[8];
+                for (int i = 0; i < 8; i++)
+                {
+                    ImVec2 m = TiltNow().Project(ImVec2((lo.x + hi.x) * 0.5f + em * 1.2f, floorY), em * 3 + thick);
+                    sh[i] = ImVec2(m.x + (s[i].x - m.x) * (1 + k * 0.05f), m.y + (s[i].y - m.y) * (1 + k * 0.2f));
+                }
+                bg->AddConvexPolyFilled(sh, 8, IM_COL32(0, 0, 0, A(28)));
+            }
+            // A glow of shadow behind it.
+            for (int k = 4; k >= 1; k--)
+            {
+                ImVec2 sh[8];
+                for (int i = 0; i < 8; i++)
+                    sh[i] = ImVec2(b[i].x + (b[i].x - TiltNow().c.x) * k * 0.012f + k * u * 2, b[i].y + (b[i].y - TiltNow().c.y) * k * 0.015f + k * u * 3);
+                bg->AddConvexPolyFilled(sh, 8, IM_COL32(0, 0, 0, A(22)));
+            }
+            // The slab's edges that face the viewer: worn steel, darker the more they turn away.
+            for (int i = 0; i < 8; i++)
+            {
+                int j = (i + 1) % 8;
+                ImVec2 q[4] = { f[i], f[j], b[j], b[i] };
+                float cross = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x);
+                if (cross >= 0)
+                    continue;   // turned away (the front's outline runs clockwise)
+                ImVec2 edge(o[j].x - o[i].x, o[j].y - o[i].y);
+                float len = std::max(1.0f, std::sqrt(edge.x * edge.x + edge.y * edge.y));
+                float nx = edge.y / len, ny = -edge.x / len;   // the edge's outward normal in the panel
+                float lit = std::clamp(0.62f - 0.3f * nx - 0.25f * ny, 0.25f, 0.95f);
+                ImU32 col = IM_COL32(int(196 * lit), int(184 * lit), int(166 * lit), A(255));
+                bg->AddConvexPolyFilled(q, 4, col);
+                bg->AddLine(f[i], f[j], IM_COL32(236, 228, 214, A(90)), u);
+                bg->AddLine(b[i], b[j], IM_COL32(20, 16, 12, A(200)), u);
+                for (int r = 1; r < 3; r++)   // brushing along the edge
+                {
+                    float t = r / 3.0f;
+                    ImVec2 m0(f[i].x + (b[i].x - f[i].x) * t, f[i].y + (b[i].y - f[i].y) * t), m1(f[j].x + (b[j].x - f[j].x) * t, f[j].y + (b[j].y - f[j].y) * t);
+                    bg->AddLine(m0, m1, IM_COL32(40, 30, 20, A(40)), u);
+                }
+            }
         }
 
         // The game's pop-up frame: a worn steel border with a rivet at each corner.
@@ -2256,14 +2523,26 @@ namespace
             ApplyStyle(scale);
             constexpr float pi = 3.14159265f;
             const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
-            ImVec2 size(std::min(em * 56, io.DisplaySize.x * 0.97f), std::min(em * 33, io.DisplaySize.y * 0.95f));
-            // In the middle, on opening and whenever the screen (or the text) changes size.
-            static ImVec4 placed;
-            bool moved = placed.x != io.DisplaySize.x || placed.y != io.DisplaySize.y || placed.z != size.x || placed.w != size.y;
-            placed = ImVec4(io.DisplaySize.x, io.DisplaySize.y, size.x, size.y);
-            ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, (io.DisplaySize.y - size.y) * 0.5f),
-                                    moved ? ImGuiCond_Always : ImGuiCond_Appearing);
-            ImGui::SetNextWindowSize(size);
+            ImVec2 size(std::min(em * 56, io.DisplaySize.x * 0.94f), std::min(em * 33, io.DisplaySize.y * 0.9f));
+            // The panel, flat, in the middle of a window as big as the screen (so the mouse is
+            // always over it, wherever the tilt puts things); then turned in 3D (Tilt).
+            const ImVec2 wp((io.DisplaySize.x - size.x) * 0.5f, (io.DisplaySize.y - size.y) * 0.5f), we(wp.x + size.x, wp.y + size.y);
+            const float rim = em * 0.6f, slab = em * 2.2f;
+            {
+                // Swings in when it opens.
+                static double s_openedAt = 0;
+                const double now = ImGui::GetTime();
+                if (!s_settingsShown)
+                    s_openedAt = now;
+                float t = std::clamp(float(now - s_openedAt) / 0.32f, 0.0f, 1.0f);
+                s_tiltIn = 1 - (1 - t) * (1 - t) * (1 - t);
+                const ImVec2 margin(io.DisplaySize.x * 0.5f - em * 0.6f, io.DisplaySize.y * 0.5f - em * 0.5f);
+                TiltNow().Set(ImVec2((wp.x + we.x) * 0.5f, (wp.y + we.y) * 0.5f), ImVec2(size.x * 0.5f + rim, size.y * 0.5f + rim),
+                           11.0f + 26.0f * (1 - s_tiltIn), -3.5f, margin);
+                TiltMouse(io);
+            }
+            ImGui::SetNextWindowPos(ImVec2(0, 0));
+            ImGui::SetNextWindowSize(io.DisplaySize);
             bool open = true;
             // Focus on opening, and after a controller press only if nothing has focus
             // (taking it every press closed an open drop-down list).
@@ -2277,10 +2556,13 @@ namespace
             }
             s_settingsShown = true;
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
             bool visible = ImGui::Begin("Eat Lead Recompiled###settings", &open,
                                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-            ImGui::PopStyleVar();
+                                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove);
+            ImGui::PopStyleVar(2);
+            ImGuiWindow* const menuWindow = ImGui::GetCurrentWindow();
             if (!visible)
             {
                 ImGui::End();
@@ -2313,7 +2595,9 @@ namespace
             s_stopOn = -1;
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            const ImVec2 wp = ImGui::GetWindowPos(), we(wp.x + size.x, wp.y + size.y);
+            DrawRoom(ImGui::GetBackgroundDrawList(), ImVec2(wp.x - rim, wp.y - rim), ImVec2(we.x + rim, we.y + rim), em * 1.2f, slab, s_tiltIn);
+            // The panel's face: a steel rim around the blueprint page.
+            Steel(dl, ImVec2(wp.x - rim, wp.y - rim), ImVec2(we.x + rim, we.y + rim), em * 1.2f);
             const float headH = em * 4.2f, hintH = em * 2.5f, footH = em * 2.9f, edge = em * 1.0f;
             const ImVec2 bodyLo(wp.x, wp.y + headH), bodyHi(we.x, we.y - footH - hintH);
 
@@ -2328,12 +2612,8 @@ namespace
                 i = 0;
                 for (float y = wp.y + cell; y < we.y; y += cell, i++)
                     dl->AddLine(ImVec2(wp.x, y), ImVec2(we.x, y), IM_COL32(205, 222, 236, i % 4 == 3 ? 34 : 14), u);
-                // A few of the numbers that float over the game's half-built levels.
-                static const char* kCode[] = { "11105 >11107", "TEXCOORD0 1117", "11130 };", "veLocalToProjection", "1122 >= [0.0, 0.0]" };
-                for (int k = 0; k < 5; k++)
-                    dl->AddText(ImGui::GetFont(), em * 0.75f, ImVec2(wp.x + size.x * (0.08f + k * 0.19f), wp.y + size.y * (0.9f - (k % 3) * 0.37f)),
-                                IM_COL32(205, 222, 236, 40), kCode[k]);
                 dl->AddRect(wp, we, IM_COL32(16, 20, 26, 255), 0, 0, 2 * u);
+                dl->AddLine(ImVec2(wp.x, we.y + u), ImVec2(we.x, we.y + u), IM_COL32(236, 228, 214, 140), u);   // the rim's lit lip
             }
 
             // ---- Heading: the section's name on a steel tab ----
@@ -2345,20 +2625,32 @@ namespace
                 ImVec2 at(lo.x + em * 1.6f, (lo.y + hi.y - ts) * 0.5f - em * 0.05f);
                 dl->AddText(TitleFont(), ts, ImVec2(at.x + 2 * u, at.y + 2 * u), IM_COL32(30, 24, 18, 200), title.c_str());
                 dl->AddText(TitleFont(), ts, at, kWhite, title.c_str());
-                // The game's name and the version, then the close button, on a thin steel bar.
-                float barH = em * 1.9f, close = em * 2.0f;
-                ImVec2 blo(hi.x + em * 0.6f, (lo.y + hi.y - barH) * 0.5f), bhi(we.x - edge, blo.y + barH);
-                Steel(dl, blo, bhi, em * 0.45f, false);
-                std::string name = "Eat Lead Recompiled  " EL_VERSION;
-                float ns = em * 0.95f;
-                dl->AddText(TitleFont(), ns, ImVec2(blo.x + em * 0.8f, blo.y + (barH - ns) * 0.5f), IM_COL32(48, 42, 36, 255), name.c_str());
-                ImGui::SetCursorScreenPos(ImVec2(bhi.x - close, blo.y));
+                // The logo (or the game's name), the version and the close button, on a steel bar
+                // as tall as the tab.
+                float barH = hi.y - lo.y, close = em * 2.0f;
+                ImVec2 blo(hi.x + em * 0.6f, lo.y), bhi(we.x - edge, blo.y + barH);
+                Steel(dl, blo, bhi, em * 0.8f);
+                float ns = em * 1.15f, nameX = blo.x + em * 0.8f;
+                float aspect = 1;
+                if (auto* logo = Logo(&aspect))
+                {
+                    // The logo set into the bar, in a dark slot.
+                    float lh = barH - em * 0.9f, lw = lh * aspect;
+                    ImVec2 llo(blo.x + em * 1.3f, blo.y + em * 0.45f), lhi(llo.x + lw, llo.y + lh);
+                    dl->AddRectFilled(ImVec2(llo.x - 2 * u, llo.y - 2 * u), ImVec2(lhi.x + 2 * u, lhi.y + 2 * u), IM_COL32(20, 14, 10, 255));
+                    dl->AddImage(reinterpret_cast<ImTextureID>(logo), llo, lhi);
+                    dl->AddLine(ImVec2(llo.x - 2 * u, lhi.y + 2 * u), ImVec2(lhi.x + 2 * u, lhi.y + 2 * u), IM_COL32(236, 228, 214, 160), u);
+                    nameX = lhi.x + em * 0.8f;
+                }
+                std::string name = aspect != 1 ? "Recompiled  " EL_VERSION : "Eat Lead Recompiled  " EL_VERSION;
+                dl->AddText(TitleFont(), ns, ImVec2(nameX, blo.y + (barH - ns) * 0.5f), IM_COL32(48, 42, 36, 255), name.c_str());
+                ImGui::SetCursorScreenPos(ImVec2(bhi.x - close - em * 1.0f, blo.y));
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                 if (ImGui::InvisibleButton("##close", ImVec2(close, barH)))
                     open = false;
                 ImGui::PopItemFlag();
                 ImU32 col = ImGui::IsItemHovered() ? IM_COL32(160, 50, 28, 255) : IM_COL32(48, 42, 36, 255);
-                ImVec2 x(bhi.x - close * 0.5f, blo.y + barH * 0.5f);
+                ImVec2 x(bhi.x - close * 0.5f - em * 1.0f, blo.y + barH * 0.5f);
                 float d = em * 0.32f;
                 dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 2.5f * u);
                 dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 2.5f * u);
@@ -2589,6 +2881,7 @@ namespace
                 before = now;
             }
             ImGui::End();
+            TiltWindows(menuWindow, s_tiltIn);
             if (!open)
                 s_overlayOpen = false;
         }

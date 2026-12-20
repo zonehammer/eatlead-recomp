@@ -24,7 +24,7 @@ derived from the game is ever committed.
 
 Work in progress, playable from the start of the campaign. It boots, plays its logos and
 cutscenes, saves, and runs Episode 1 with sound. The whole campaign has not been played through
-yet. [Releases](https://github.com/zonehammer/EatLead-Recomp/releases) have the installer.
+yet. [Releases](https://github.com/zonehammer/eatlead-recomp/releases) have the installer.
 
 Not tested yet: later episodes, split screen, playing on Linux, a handheld PC, and the
 `EatLeadSetup.exe` installer. Online play is not supported.
@@ -82,7 +82,7 @@ Not tested yet: later episodes, split screen, playing on Linux, a handheld PC, a
 ## Installing (Windows 10/11, 64-bit)
 
 1. Download `EatLeadSetup.exe` from the
-   [latest release](https://github.com/zonehammer/EatLead-Recomp/releases/latest).
+   [latest release](https://github.com/zonehammer/eatlead-recomp/releases/latest).
 2. Run it and choose your own Eat Lead (Xbox 360) disc image. It downloads the build tools and
    builds the game on your PC, so allow about 12 GB of free space and some time.
 
@@ -99,7 +99,7 @@ hand as below and please report it.
 2. Build (about 12 GB of free space):
 
    ```bat
-   git clone https://github.com/zonehammer/EatLead-Recomp.git
+   git clone https://github.com/zonehammer/eatlead-recomp.git
    cd EatLead-Recomp
    python tools\build.py --iso "D:\path\to\Eat Lead.iso"
    ```

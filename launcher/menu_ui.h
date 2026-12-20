@@ -172,6 +172,20 @@ namespace el::ui
                      RGB(96, 60, 36), 0.12f);
             }
             g->ResetClip();
+            // The bevel: a chamfer round the face, lit at the top and left, shaded at the bottom and right.
+            {
+                const float b = std::min(cut * 0.45f, 9 * s_k);
+                const Gdiplus::PointF in[8] = { { x + cut, y + b }, { x + w_ - cut, y + b }, { x + w_ - b, y + cut }, { x + w_ - b, y + h_ - cut },
+                                                { x + w_ - cut, y + h_ - b }, { x + cut, y + h_ - b }, { x + b, y + h_ - cut }, { x + b, y + cut } };
+                for (int i = 0; i < 8; i++)
+                {
+                    const int j = (i + 1) % 8;
+                    const Gdiplus::PointF q[4] = { p[i], p[j], in[j], in[i] };
+                    const float lit = (i == 0 || i == 7) ? 0.5f : (i == 1 || i == 6) ? 0.25f : (i == 2 || i == 5) ? -0.25f : -0.5f;
+                    Gdiplus::SolidBrush face(lit > 0 ? C(RGB(255, 250, 238), lit * 0.55f) : C(RGB(20, 14, 10), -lit * 0.75f));
+                    g->FillPolygon(&face, q, 4);
+                }
+            }
             Gdiplus::Pen dark(C(RGB(38, 32, 26)), 1.5f * u);
             g->DrawPolygon(&dark, p, 8);
             Line(x + cut, y + u, x + w_ - cut, y + u, u / 2, RGB(236, 228, 214), 0.86f);
@@ -196,17 +210,29 @@ namespace el::ui
         // the game's do; the chosen one lit cream.
         void Plate(float x, float y, float w_, float h_, bool lit, bool hot = false)
         {
+            // A thick slab: a shadow, the edge below the face, then the face; the lit one stands proud.
+            const float th = std::max(2.0f, h_ * 0.13f), lift = lit ? th * 0.7f : hot ? th * 0.3f : 0;
+            Rect(x + th * 0.6f, y + th * 1.2f, w_ - th * 0.6f, h_ - th * 1.2f, RGB(0, 0, 0), lit ? 0.45f : 0.3f);
+            PlateFace(x, y + th - lift, w_ - th * 0.6f, h_ - th, lit, hot, true);
+            PlateFace(x, y - lift + th * 0.7f, w_ - th * 0.6f, h_ - th * 1.7f, lit, hot, false);
+        }
+        void PlateFace(float x, float y, float w_, float h_, bool lit, bool hot, bool edge)
+        {
             const float u = std::max(1.0f, 2 * s_k), step = std::min(h_ * 0.32f, 16 * s_k), sx = x + w_ * 0.66f;
             const Gdiplus::PointF p[6] = { { x, y + step }, { sx, y + step }, { sx + step * 1.6f, y }, { x + w_, y }, { x + w_, y + h_ }, { x, y + h_ } };
-            if (lit)
-                for (int i = 1; i <= 3; i++)
-                    Rect(x - i * u, y - i * u, w_ + i * 2 * u, h_ + i * 2 * u, RGB(255, 236, 190), 0.07f);
-            const COLORREF top = lit ? RGB(250, 238, 206) : hot ? RGB(104, 74, 56) : RGB(86, 60, 45);
-            const COLORREF bottom = lit ? RGB(196, 172, 128) : hot ? RGB(70, 48, 36) : RGB(56, 38, 29);
+            if (lit && !edge)
+                for (int i = 1; i <= 2; i++)
+                    Rect(x - i * u * 0.5f, y - i * u * 0.5f, w_ + i * u, h_ + i * u, RGB(255, 236, 190), 0.08f);
+            COLORREF top = lit ? RGB(250, 238, 206) : hot ? RGB(104, 74, 56) : RGB(86, 60, 45);
+            COLORREF bottom = lit ? RGB(196, 172, 128) : hot ? RGB(70, 48, 36) : RGB(56, 38, 29);
+            if (edge)
+                top = lit ? RGB(150, 118, 76) : RGB(40, 26, 19), bottom = lit ? RGB(104, 80, 50) : RGB(24, 15, 11);
             Gdiplus::LinearGradientBrush grad(Gdiplus::PointF(0, y - 1), Gdiplus::PointF(0, y + h_ + 1), C(top), C(bottom));
             g->FillPolygon(&grad, p, 6);
-            Gdiplus::Pen edge(lit ? C(RGB(255, 250, 232)) : C(RGB(150, 116, 90), 0.67f), 1.5f * u);
-            g->DrawLines(&edge, p, 4);
+            if (edge)
+                return;
+            Gdiplus::Pen rim(lit ? C(RGB(255, 250, 232)) : C(RGB(150, 116, 90), 0.67f), 1.5f * u);
+            g->DrawLines(&rim, p, 4);
             Line(x, y + h_, x + w_, y + h_, 1.5f * u, RGB(24, 16, 12));
             Line(x + w_, y + h_, x + w_, y, u, RGB(30, 20, 14), 0.8f);
         }
@@ -308,7 +334,7 @@ namespace el::ui
     // ---- The page behind it all ----
     constexpr float kHeadY = 28, kHeadH = 120, kColX = 40, kColW = 520, kBodyY = 175, kBodyB = 868;
     constexpr float kHintY = 885, kFootY = 950;
-    constexpr float kArtX = 612, kArtY = 42, kArtW = 1246, kArtH = 92;   // a banner, if one is supplied
+    constexpr float kArtX = 618, kArtY = 40, kArtH = 96, kArtW = kArtH * 2.7f;   // the logo (launcher_banner.jpg), if there is one
     constexpr float kOptX = 590, kOptW = 1290, kInset = 26;
     constexpr float kPanelX = kOptX + kInset + 20, kPanelY = kBodyY + kInset + 13, kRowW = kOptW - kInset * 2 - 40, kRowH = 61;
     // Where a row's value starts and how wide it is; how long a slider is.
@@ -335,13 +361,24 @@ namespace el::ui
         for (int i = 1; i * 48 < 1080; i++)
             c.Line(0, i * 48 * k, W, i * 48 * k, u / 2, RGB(205, 222, 236), i % 4 == 0 ? 0.13f : 0.055f);
 
+        // The frames' shadows on the page, soft, below and to the right.
+        auto shadow = [&](float x, float y, float w, float h) {
+            for (int i = 4; i >= 1; i--)
+                c.Rect((x + 4 + i * 3) * k, (y + 8 + i * 3) * k, w * k, h * k, RGB(0, 0, 0), 0.09f);
+        };
+        shadow(kOptX, kHeadY, kOptW, kHeadH);
+        shadow(kColX, kHeadY, kColW, kHeadH);
+        shadow(kColX, kBodyY, kColW, kBodyB - kBodyY);
+        shadow(kOptX, kBodyY, kOptW, kBodyB - kBodyY);
+        shadow(kColX, kHintY, 1920 - kColX * 2, kFootY - kHintY - 4);
         // The heading bar: the banner if there is one, else the game's name and the version.
         c.Steel(kOptX * k, kHeadY * k, kOptW * k, kHeadH * k, 22 * k);
         DIBSECTION d{};
         const std::wstring name = L"Eat Lead Recompiled";
         if (art && c.bits && GetObjectW(art, sizeof(d), &d) && d.dsBm.bmBits && d.dsBm.bmBitsPixel == 32)
         {
-            c.Recess((kArtX - 2) * k, (kArtY - 2) * k, (kArtW + 4) * k, (kArtH + 4) * k);
+            // The logo set into the bar, then "Recompiled" and the version beside it.
+            c.Recess((kArtX - 3) * k, (kArtY - 3) * k, (kArtW + 6) * k, (kArtH + 6) * k);
             c.Finish();
             const uint8_t* from = static_cast<const uint8_t*>(d.dsBm.bmBits);
             for (int y = 0; y < d.dsBm.bmHeight; y++)
@@ -350,9 +387,10 @@ namespace el::ui
                     const uint8_t* q = from + size_t(y) * d.dsBm.bmWidthBytes + size_t(x) * 4;
                     c.Blend(K(kArtX) + x, K(kArtY) + y, RGB(q[2], q[1], q[0]), 1);
                 }
-            const float vw = Width(version, { 24, true, 0 }) + 30 * k;
-            c.Steel((kArtX + kArtW) * k - vw, (kArtY + kArtH - 36) * k, vw, 36 * k, 8 * k, false);
-            Text(c, { 24, true, 0 }, (kArtX + kArtW - 15) * k, (kArtY + kArtH - 18) * k, 0, kInk, version, TA_RIGHT);
+            const float tx = (kArtX + kArtW + 34) * k, ty = (kHeadY + kHeadH / 2) * k;
+            Text(c, { 44, true, 0 }, tx + u, ty + u, 0, RGB(255, 250, 240), L"Recompiled", TA_LEFT, 0.4f);
+            Text(c, { 44, true, 0 }, tx, ty, 0, kInk, L"Recompiled");
+            Text(c, { 26, true, 0 }, (kOptX + kOptW - 52) * k, ty, 0, kInk, version, TA_RIGHT);
         }
         else
         {

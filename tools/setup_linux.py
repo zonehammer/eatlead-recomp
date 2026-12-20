@@ -29,7 +29,7 @@ import tarfile
 import urllib.request
 import zipfile
 
-REPO_URL = "https://github.com/zonehammer/EatLead-Recomp.git"
+REPO_URL = "https://github.com/zonehammer/eatlead-recomp.git"
 API = "https://api.github.com/repos/"
 
 
@@ -192,7 +192,7 @@ def main():
     ref = args.branch
     if not ref:
         try:
-            ref = json.loads(fetch(API + "zonehammer/EatLead-Recomp/releases/latest"))["tag_name"]
+            ref = json.loads(fetch(API + "zonehammer/eatlead-recomp/releases/latest"))["tag_name"]
         except Exception:
             ref = "main"
     if run(["git", "-C", repo, "checkout", "--force", ref], env=env) != 0:

@@ -29,7 +29,7 @@ hidden, the console's startup notifications (xam.cpp).
 ## 2. User's PC
 
 - Disc image: `G:\EatLead-Recomp\Eat Lead (World) (En,Ja,Fr,De,Es,It,Ko).iso`
-- Repo: `G:\EatLead-Recomp\eatlead-recomp` -> https://github.com/zonehammer/EatLead-Recomp
+- Repo: `G:\EatLead-Recomp\eatlead-recomp` -> https://github.com/zonehammer/eatlead-recomp
   (not pushed yet).
 - Extracted disc: `game\extracted` (3114 files, 7.12 GB, game partition at 0xFD90000). Top
   level: `default.xex`, `nativeXenon\` (arcElXml 3.9 GB, arcXmlTmpXbox 1.9 GB, sound, movie,

@@ -965,7 +965,7 @@ namespace
                         L"This copy can't update itself (it isn't a built source folder with EatLeadSetup.exe). Download "
                         L"EatLeadSetup.exe from the GitHub releases page and run it.",
                         L"Eat Lead Launcher", MB_ICONINFORMATION);
-            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/EatLead-Recomp/releases/latest", nullptr,
+            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/eatlead-recomp/releases/latest", nullptr,
                           nullptr, SW_SHOWNORMAL);
             return;
         }
@@ -1003,7 +1003,7 @@ namespace
         SetWindowTextW(Item(kUpdateText), L"Checking...");
         EnableWindow(Item(kCheckUpdates), FALSE);
         std::thread([] {
-            std::string json = HttpsGet(L"api.github.com", L"/repos/zonehammer/EatLead-Recomp/releases/latest");
+            std::string json = HttpsGet(L"api.github.com", L"/repos/zonehammer/eatlead-recomp/releases/latest");
             std::wstring* text = new std::wstring;
             size_t at = json.find("\"tag_name\"");
             size_t q1 = at == std::string::npos ? at : json.find('"', json.find(':', at) + 1);
@@ -1099,7 +1099,7 @@ namespace
                          L"report the bug? Attach the zip and describe what happened.")
                             .c_str(),
                         L"Eat Lead Launcher", MB_YESNO | MB_ICONINFORMATION) == IDYES)
-            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/EatLead-Recomp/issues/new", nullptr, nullptr,
+            ShellExecuteW(s_window, L"open", L"https://github.com/zonehammer/eatlead-recomp/issues/new", nullptr, nullptr,
                           SW_SHOWNORMAL);
     }
 
@@ -1471,6 +1471,7 @@ namespace
         Button(kKeyboard, L"Key bindings", L"Change", L"Which key or mouse button does what.");
         Button(kPadTest, L"Controller test", L"Open", L"Shows what the game sees from your controllers.");
 
+#if GAME_LP2
         // Cheats (lp2_cheats.cpp, as the F1 menu's Cheats page).
         AddSection(L"Cheats", L"God mode, ammo, thermal energy and the Battle Gauge.");
         Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"You and the VS you ride take no damage. Falling out of the level still kills.");
@@ -1479,6 +1480,7 @@ namespace
               L"Your thermal energy fills up the first time you use some, and stays full.");
         Check(kCheatGauge, L"Infinite Battle Gauge", ini.Get("infinite_gauge", 0) != 0, L"Dying costs no Battle Gauge, so you can always come back.");
 
+#endif
         AddSection(L"Help", L"Updates, bug reports and your achievements.");
         Button(kCheckUpdates, L"Updates", L"Check", L"Looks for a new release on GitHub.");
         Button(kReportBug, L"Report a bug", L"Open", L"Gathers the logs and opens the bug report page.");

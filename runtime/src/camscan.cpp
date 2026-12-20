@@ -631,6 +631,67 @@ namespace el::camscan
         }
     }
 
+    void Snapshot(const char* path)
+    {
+        auto regions = Snapshot();
+        FILE* f = std::fopen(path, "wb");
+        if (!f)
+            return;
+        size_t total = 0;
+        for (auto& r : regions)
+        {
+            uint32_t head[2] = { __builtin_bswap32(r.guest), __builtin_bswap32(uint32_t(r.data.size())) };
+            std::fwrite(head, 4, 2, f);
+            std::fwrite(r.data.data(), 1, r.data.size(), f);
+            total += r.data.size();
+        }
+        std::fclose(f);
+        Log("Snapshot: %zu regions, %zu MB to %s", regions.size(), total >> 20, path);
+    }
+
+    void WatchWrites(const uint32_t* addrs, int count, double seconds)
+    {
+        std::vector<Candidate> list;
+        for (int i = 0; i < count; i++)
+            list.push_back({ addrs[i] & ~3u, {} });
+        std::thread([list, seconds] {
+            {
+                std::lock_guard lock(s_watchLock);
+                s_watchPages.clear();
+                s_watchAddrs.clear();
+                s_writers.clear();
+                for (size_t i = 0; i < list.size(); i++)
+                {
+                    uint32_t a = list[i].addr, gpage = a & ~0xFFFu;
+                    s_watchAddrs[a] = uint32_t(i);
+                    if (a >= 0xA0000000u)
+                    {
+                        uint8_t* views[3];
+                        PhysicalPageViews((a - 0xA0000000u) / 0x1000, views);
+                        for (auto* v : views)
+                            if (v)
+                                s_watchPages[uintptr_t(v)] = gpage;
+                    }
+                    else
+                        s_watchPages[uintptr_t(g_mem.base + gpage)] = gpage;
+                }
+                os::SetDiagnosticWatch(OnDiagFault, OnDiagStep);
+                s_watching = true;
+                for (auto& [page, guest] : s_watchPages)
+                    os::ProtectReadOnly(reinterpret_cast<void*>(page), 0x1000);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(int(seconds * 1000)));
+            {
+                std::lock_guard lock(s_watchLock);
+                s_watching = false;
+                ReleaseAll();
+                for (auto& [key, n] : s_writers)
+                    Log("Watch: %08X written by %s x%u", key.first, Describe(key.second).c_str(), n);
+                Log("Watch: finished, %zu (address, instruction) pairs", s_writers.size());
+            }
+        }).detach();
+    }
+
     void StartProjScan()
     {
         if (s_running.exchange(true))
@@ -655,5 +716,7 @@ namespace el::camscan
     void Start() {}
     void StartPadReaders() {}
     void StartProjScan() {}
+    void Snapshot(const char*) {}
+    void WatchWrites(const uint32_t*, int, double) {}
 #endif
 }

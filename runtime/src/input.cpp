@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <string>
@@ -87,8 +88,8 @@ namespace el
 
         struct AutoPress
         {
-            enum class Kind { Prompts, Mouse, Tap, QuickTap, Wait, Hold, Move, Look, Menu, Keyboard, Fps, Fov, Cheats, Hurt, Spend, Gauge, Exit };
-            struct Step { Kind kind; uint16_t bits; int trigger; int dx, dy; double seconds; int mouseX = 0, mouseY = 0; };
+            enum class Kind { Prompts, Mouse, Tap, QuickTap, Wait, Hold, Move, Look, Menu, Keyboard, Fps, Fov, Cheats, Hurt, Spend, Gauge, Snap, Watch, Exit };
+            struct Step { Kind kind; uint16_t bits; int trigger; int dx, dy; double seconds; int mouseX = 0, mouseY = 0; uint32_t watch[8] = {}; };
             std::vector<Step> steps;
             double delay = 50.0, total = 0;
             bool once = false;
@@ -168,6 +169,16 @@ namespace el
                         step.kind = part[0] == "CHEATS" ? Kind::Cheats : part[0] == "HURT" ? Kind::Hurt : part[0] == "SPEND" ? Kind::Spend : Kind::Gauge,
                         step.trigger = std::atoi(part[1].c_str()), ok = true;
 #endif
+                    else if (part[0] == "SNAP")   // test scripts: guest memory to memsnap_<n>.bin
+                        step.kind = Kind::Snap, step.seconds = 1, ok = true;
+                    else if (part[0] == "WATCH" && part.size() >= 3)   // WATCH:seconds:addr[:addr...] (hex)
+                    {
+                        step.kind = Kind::Watch, step.seconds = 0.1, step.dx = 0;
+                        step.mouseX = int(std::atof(part[1].c_str()) * 1000);
+                        for (size_t a = 2; a < part.size() && step.dx < 8; a++)
+                            step.watch[step.dx++] = uint32_t(std::strtoul(part[a].c_str(), nullptr, 16));
+                        ok = step.dx > 0;
+                    }
                     else if (part[0] == "MOUSE" && part.size() == 3)
                         step.kind = Kind::Mouse, step.mouseX = std::atoi(part[1].c_str()),
                         step.mouseY = std::atoi(part[2].c_str()), ok = true;
@@ -259,6 +270,15 @@ namespace el
                         if (st.kind == Kind::Gauge)
                             cheats::TestGauge(st.trigger);
 #endif
+                        if (st.kind == Kind::Snap)
+                        {
+                            static int s_snaps = 0;
+                            char path[64];
+                            std::snprintf(path, sizeof(path), "memsnap_%d.bin", s_snaps++);
+                            camscan::Snapshot(path);
+                        }
+                        if (st.kind == Kind::Watch)
+                            camscan::WatchWrites(st.watch, st.dx, st.mouseX / 1000.0);
                         if (st.kind == Kind::Mouse)
                         {
                             s_testMouseX += st.mouseX;
