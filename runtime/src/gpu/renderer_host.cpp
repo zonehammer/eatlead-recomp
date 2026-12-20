@@ -81,7 +81,7 @@ namespace el::renderer_host
         // Jet Brody's armour colours (matched by content).
         el::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
 #endif
-#if GAME_JWSH
+#if GAME_JWSH || GAME_EL
         el::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);   // EL_DUMP_UI_TEXTURES
 #endif
 #if GAME_WET

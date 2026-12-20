@@ -1,4 +1,14 @@
-// PlayStation button prompts.
+// Button prompts.
+//
+// Eat Lead: every button the game shows comes from one 256x256 k_8_8_8_8 sheet of
+// icons. ReplaceTexture finds it by a hash of its pixels and gives the GPU the HD
+// sheet for the chosen set instead (hd_textures/<xbox|playstation>/<HASH>.png, or
+// for the keyboard and mouse the sheet built from hd_textures/keyboard/layout.txt),
+// drawn by tools/make_prompt_icons.py. OnFrame swaps the sheet when the choice or
+// the controller changes. EL_DUMP_UI_TEXTURES=<folder> writes the textures draws
+// read, to find such sheets.
+//
+// The rest of this file is the other games' (WET, Lost Planet 2, Fracture):
 //
 // Every button icon the game shows - menus, HUD, tutorials - is one of a set of
 // small DDS textures in global.lu (button_A_b.dds, button_3.dds, button_a.dds,
@@ -283,7 +293,7 @@ namespace el::prompts
         bool LinearBlocks(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
                           const uint8_t* data, std::vector<uint8_t>& lin, uint64_t& hash)
         {
-            if (data && tiled && format == 6 && w <= 128 && h <= 64)   // k_8_8_8_8: bytes B G R A
+            if (data && tiled && format == 6 && w <= 256 && h <= 256)   // k_8_8_8_8: bytes B G R A
             {
                 uint32_t pitchTexels = (w + 31) & ~31u;
                 lin.resize(size_t(w) * h * 4);
@@ -608,7 +618,7 @@ namespace el::prompts
     bool ReplaceTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
-#if GAME_JWSH || GAME_LP2
+#if GAME_JWSH || GAME_LP2 || GAME_EL
         static const bool s_off = std::getenv("EL_NO_HD_TEXTURES") != nullptr;
         if (s_off)
             return false;
@@ -761,7 +771,7 @@ namespace el::prompts
     void WorldTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                           uint32_t endian, uint32_t pitch)
     {
-#if GAME_JWSH
+#if GAME_JWSH || GAME_EL
         // Finding the button icons: EL_DUMP_UI_TEXTURES=<folder> writes each
         // small DXT1 / DXT5 texture a draw reads, once, as a .tga named by its
         // address, size and a hash of its blocks.
@@ -804,7 +814,7 @@ namespace el::prompts
                 }
             }
         }
-        if (s_dumpDir && tiled && w <= 512 && h <= 512 && w % 4 == 0 && h % 4 == 0 && (format == 18 || format == 20))
+        if (s_dumpDir && tiled && w <= 2048 && h <= 2048 && w % 4 == 0 && h % 4 == 0 && (format == 18 || format == 20))
         {
             using namespace el::prompt_art;
             unsigned bpbLog2 = format == 18 ? 3 : 4;
@@ -916,7 +926,7 @@ namespace el::prompts
     }
 }
 
-#if GAME_LP2
+#if GAME_LP2 || GAME_EL
 namespace el::renderer { void RecheckTextures(); }
 namespace el::prompts
 {

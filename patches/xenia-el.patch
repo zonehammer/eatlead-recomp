@@ -18,7 +18,7 @@ index 00c42349d..307389334 100644
 +
  #endif  // XENIA_APU_XAUDIO2_XAUDIO2_API_H_
 diff --git a/src/xenia/apu/xma_context.cc b/src/xenia/apu/xma_context.cc
-index 27b07ba28..9e8669247 100644
+index 27b07ba28..a554bc226 100644
 --- a/src/xenia/apu/xma_context.cc
 +++ b/src/xenia/apu/xma_context.cc
 @@ -9,11 +9,11 @@
@@ -884,7 +884,7 @@ index 27b07ba28..9e8669247 100644
      }
    }
 diff --git a/src/xenia/apu/xma_context.h b/src/xenia/apu/xma_context.h
-index 52e97ee47..f16140a6b 100644
+index 52e97ee47..1865ac257 100644
 --- a/src/xenia/apu/xma_context.h
 +++ b/src/xenia/apu/xma_context.h
 @@ -14,8 +14,14 @@
@@ -1164,7 +1164,7 @@ index 52e97ee47..f16140a6b 100644
  }  // namespace apu
 diff --git a/src/xenia/apu/xma_context_new.cc b/src/xenia/apu/xma_context_new.cc
 new file mode 100644
-index 000000000..c0402b641
+index 000000000..56522e5e0
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_new.cc
 @@ -0,0 +1,1062 @@
@@ -2384,7 +2384,7 @@ index 000000000..a938c5b69
 +#endif  // XENIA_APU_XMA_CONTEXT_H_
 diff --git a/src/xenia/apu/xma_context_old_fr.cc b/src/xenia/apu/xma_context_old_fr.cc
 new file mode 100644
-index 000000000..1a236bf2e
+index 000000000..a8626288b
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_old_fr.cc
 @@ -0,0 +1,924 @@
@@ -3314,7 +3314,7 @@ index 000000000..1a236bf2e
 +}  // namespace xe
 diff --git a/src/xenia/apu/xma_context_old_fr.h b/src/xenia/apu/xma_context_old_fr.h
 new file mode 100644
-index 000000000..243bd5074
+index 000000000..8aaeb7294
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_old_fr.h
 @@ -0,0 +1,97 @@
@@ -3568,7 +3568,7 @@ index 8f6087b05..47c87eec0 100644
  
  static void set_name(HANDLE thread, const std::string_view name) {
 diff --git a/src/xenia/gpu/command_processor.cc b/src/xenia/gpu/command_processor.cc
-index ce08d19bd..5a67b6556 100644
+index ce08d19bd..200aecdfd 100644
 --- a/src/xenia/gpu/command_processor.cc
 +++ b/src/xenia/gpu/command_processor.cc
 @@ -9,6 +9,15 @@
@@ -3595,7 +3595,7 @@ index ce08d19bd..5a67b6556 100644
  #include "xenia/gpu/xenos.h"
  #include "xenia/kernel/kernel_state.h"
  #include "xenia/kernel/user_module.h"
-@@ -32,6 +42,365 @@
+@@ -32,6 +42,368 @@
  namespace xe {
  namespace gpu {
  
@@ -3896,7 +3896,8 @@ index ce08d19bd..5a67b6556 100644
 +    // Button prompts (up to 128) and character textures (up to 2048).
 +    if (w > 2048 || h > 2048 || w < 16 || h < 16) continue;
 +    if (f.format != xenos::TextureFormat::k_DXT1 &&
-+        f.format != xenos::TextureFormat::k_DXT4_5)
++        f.format != xenos::TextureFormat::k_DXT4_5 &&
++        !(f.format == xenos::TextureFormat::k_8_8_8_8 && w <= 512 && h <= 512))
 +      continue;
 +    uint32_t addr = f.base_address << 12;
 +    uint8_t* data = memory.TranslatePhysical<uint8_t*>(addr);
@@ -3909,9 +3910,11 @@ index ce08d19bd..5a67b6556 100644
 +      std::memcpy(last.data(), data + it->second.base_size - 16, 16);
 +      if (it->second.last == last) continue;
 +    }
-+    uint32_t wb = (w + 3) / 4;
++    // Pitch in blocks (DXT) or texels (8888).
++    const bool texels = f.format == xenos::TextureFormat::k_8_8_8_8;
++    uint32_t wb = texels ? w : (w + 3) / 4;
 +    uint32_t pitch_b = f.tiled ? (wb + 31) & ~31u
-+                               : std::max(wb, uint32_t(f.pitch) * 32 / 4);
++                               : std::max(wb, uint32_t(f.pitch) * 32 / (texels ? 1 : 4));
 +    texture_util::TextureGuestLayout layout = texture_util::GetGuestTextureLayout(
 +        xenos::DataDimension::k2DOrStacked, f.pitch, w, h, 1, f.tiled != 0,
 +        f.format, f.packed_mips != 0, true, f.mip_max_level);
@@ -3961,7 +3964,7 @@ index ce08d19bd..5a67b6556 100644
  using namespace xe::gpu::xenos;
  
  CommandProcessor::CommandProcessor(GraphicsSystem* graphics_system,
-@@ -244,6 +613,7 @@ void CommandProcessor::WorkerThreadMain() {
+@@ -244,6 +616,7 @@ void CommandProcessor::WorkerThreadMain() {
        xe::store_and_swap<uint32_t>(
            memory_->TranslatePhysical(read_ptr_writeback_ptr_), read_ptr_index_);
      }
@@ -3969,7 +3972,7 @@ index ce08d19bd..5a67b6556 100644
  
      // FIXME: We're supposed to process the WAIT_UNTIL register at this point,
      // but no games seem to actually use it.
-@@ -349,6 +719,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -349,6 +722,7 @@ void CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
        uint32_t scratch_addr = regs.values[XE_GPU_REG_SCRATCH_ADDR];
        uint32_t mem_addr = scratch_addr + (scratch_reg * 4);
        xe::store_and_swap<uint32_t>(memory_->TranslatePhysical(mem_addr), value);
@@ -3977,7 +3980,7 @@ index ce08d19bd..5a67b6556 100644
      }
    } else {
      switch (index) {
-@@ -633,6 +1004,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
+@@ -633,6 +1007,26 @@ bool CommandProcessor::ExecutePacket(RingBuffer* reader) {
    }
  }
  
@@ -4004,7 +4007,7 @@ index ce08d19bd..5a67b6556 100644
  bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
    // Type-0 packet.
    // Write count registers in sequence to the registers starting at
-@@ -650,6 +1041,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
+@@ -650,6 +1044,13 @@ bool CommandProcessor::ExecutePacketType0(RingBuffer* reader, uint32_t packet) {
  
    uint32_t base_index = (packet & 0x7FFF);
    uint32_t write_one_reg = (packet >> 15) & 0x1;
@@ -4018,7 +4021,7 @@ index ce08d19bd..5a67b6556 100644
    for (uint32_t m = 0; m < count; m++) {
      uint32_t reg_data = reader->ReadAndSwap<uint32_t>();
      uint32_t target_index = write_one_reg ? base_index : base_index + m;
-@@ -743,21 +1141,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
+@@ -743,21 +1144,26 @@ bool CommandProcessor::ExecutePacketType3(RingBuffer* reader, uint32_t packet) {
        break;
      case PM4_MEM_WRITE:
        result = ExecutePacketType3_MEM_WRITE(reader, packet, count);
@@ -4045,7 +4048,7 @@ index ce08d19bd..5a67b6556 100644
        break;
      case PM4_DRAW_INDX:
        result = ExecutePacketType3_DRAW_INDX(reader, packet, count);
-@@ -932,11 +1335,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
+@@ -932,11 +1338,49 @@ bool CommandProcessor::ExecutePacketType3_XE_SWAP(RingBuffer* reader,
    uint32_t frontbuffer_ptr = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_width = reader->ReadAndSwap<uint32_t>();
    uint32_t frontbuffer_height = reader->ReadAndSwap<uint32_t>();
@@ -4096,7 +4099,7 @@ index ce08d19bd..5a67b6556 100644
    return true;
  }
  
-@@ -974,7 +1415,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -974,7 +1418,24 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
                  : register_file_->values[poll_reg_addr];
  
    bool matched = false;
@@ -4121,7 +4124,7 @@ index ce08d19bd..5a67b6556 100644
      uint32_t value = value_ref;
      if (is_memory) {
        trace_writer_.WriteMemoryRead(CpuToGpu(poll_reg_addr & ~uint32_t(0x3)),
-@@ -1013,16 +1471,31 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1013,16 +1474,31 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
          matched = true;
          break;
      }
@@ -4153,7 +4156,7 @@ index ce08d19bd..5a67b6556 100644
          xe::threading::SyncMemory();
          ReturnFromWait();
  
-@@ -1035,6 +1508,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
+@@ -1035,6 +1511,17 @@ bool CommandProcessor::ExecutePacketType3_WAIT_REG_MEM(RingBuffer* reader,
        }
      }
    } while (!matched);
@@ -4171,7 +4174,7 @@ index ce08d19bd..5a67b6556 100644
  
    return true;
  }
-@@ -1271,7 +1755,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
+@@ -1271,7 +1758,27 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_ZPD(RingBuffer* reader,
      // Older versions of D3D also checks for ZFail (4D5307D5).
      bool is_end_via_z_fail = pSampleCounts->ZFail_A == kQueryFinished &&
                               pSampleCounts->ZFail_B == kQueryFinished;
@@ -4199,7 +4202,7 @@ index ce08d19bd..5a67b6556 100644
      if (is_end_via_z_pass || is_end_via_z_fail) {
        pSampleCounts->ZPass_A = fake_sample_count;
        pSampleCounts->Total_A = fake_sample_count;
-@@ -1455,10 +1959,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
+@@ -1455,10 +1962,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT(RingBuffer* reader,
        reader->AdvanceRead((count - 1) * sizeof(uint32_t));
        return true;
    }
@@ -4214,7 +4217,7 @@ index ce08d19bd..5a67b6556 100644
    return true;
  }
  
-@@ -1467,10 +1975,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
+@@ -1467,10 +1978,14 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(RingBuffer* reader,
                                                          uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4229,7 +4232,7 @@ index ce08d19bd..5a67b6556 100644
    return true;
  }
  
-@@ -1506,11 +2018,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
+@@ -1506,11 +2021,20 @@ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(RingBuffer* reader,
        return true;
    }
    trace_writer_.WriteMemoryRead(CpuToGpu(address), size_dwords * 4);
@@ -4250,7 +4253,7 @@ index ce08d19bd..5a67b6556 100644
    return true;
  }
  
-@@ -1518,10 +2039,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
+@@ -1518,10 +2042,14 @@ bool CommandProcessor::ExecutePacketType3_SET_SHADER_CONSTANTS(
      RingBuffer* reader, uint32_t packet, uint32_t count) {
    uint32_t offset_type = reader->ReadAndSwap<uint32_t>();
    uint32_t index = offset_type & 0xFFFF;
@@ -4266,7 +4269,7 @@ index ce08d19bd..5a67b6556 100644
  }
  
 diff --git a/src/xenia/gpu/command_processor.h b/src/xenia/gpu/command_processor.h
-index ffc8eeffa..272de1400 100644
+index ffc8eeffa..0f1e0b434 100644
 --- a/src/xenia/gpu/command_processor.h
 +++ b/src/xenia/gpu/command_processor.h
 @@ -10,6 +10,7 @@
@@ -4455,7 +4458,7 @@ index ffc8eeffa..272de1400 100644
    uint32_t primary_buffer_ptr_ = 0;
    uint32_t primary_buffer_size_ = 0;
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.cc b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
-index 0ec70a7d1..659e38b24 100644
+index 0ec70a7d1..3a1edc3a5 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 @@ -8,6 +8,9 @@
@@ -6339,7 +6342,7 @@ index 0ec70a7d1..659e38b24 100644
  }  // namespace xe
 +#endif
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.h b/src/xenia/gpu/d3d12/d3d12_command_processor.h
-index 88bdcb438..973e2a984 100644
+index 88bdcb438..070846f85 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.h
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.h
 @@ -74,6 +74,47 @@ class D3D12CommandProcessor : public CommandProcessor {
@@ -6575,7 +6578,7 @@ index 88bdcb438..973e2a984 100644
    std::vector<D3D12_RESOURCE_BARRIER> barriers_;
  
 diff --git a/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc b/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
-index 342d282cf..65a8abf65 100644
+index 342d282cf..97eb01432 100644
 --- a/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
 @@ -1297,7 +1297,13 @@ bool D3D12RenderTargetCache::Resolve(const Memory& memory,
@@ -6711,7 +6714,7 @@ index c0bb7420a..d5680d710 100644
    // Returns true if any downloads were submitted to the command processor.
    bool InitializeTraceSubmitDownloads();
 diff --git a/src/xenia/gpu/d3d12/d3d12_shared_memory.cc b/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
-index 901d45925..7586e9560 100644
+index 901d45925..b4956a8de 100644
 --- a/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
 @@ -317,6 +317,11 @@ bool D3D12SharedMemory::AllocateSparseHostGpuMemoryRange(
@@ -6727,7 +6730,7 @@ index 901d45925..7586e9560 100644
      return true;
    }
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
-index b96c200b9..10d56e000 100644
+index b96c200b9..5d98bad1d 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 @@ -10,6 +10,7 @@
@@ -6874,7 +6877,7 @@ index b96c200b9..10d56e000 100644
    texture->MarkAsUsed();
    // The swap texture is likely to be used only for the presentation compute
    // shader, and not during emulation, where it'd be NON_PIXEL_SHADER_RESOURCE |
-@@ -1570,6 +1676,32 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+@@ -1570,6 +1676,33 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
      desc.Width *= draw_resolution_scale_x();
      desc.Height *= draw_resolution_scale_y();
    }
@@ -6885,9 +6888,10 @@ index b96c200b9..10d56e000 100644
 +      key.GetDepthOrArraySize() == 1 &&
 +      (key.format == xenos::TextureFormat::k_DXT1 ||
 +       key.format == xenos::TextureFormat::k_DXT4_5 ||
-+       // Uncompressed icons: small ones only, not render targets.
++       // Uncompressed icons and icon sheets: small ones only, not render
++       // targets.
 +       (key.format == xenos::TextureFormat::k_8_8_8_8 &&
-+        key.GetWidth() <= 128 && key.GetHeight() <= 64))) {
++        key.GetWidth() <= 256 && key.GetHeight() <= 256))) {
 +    const uint8_t* data =
 +        shared_memory().el_memory().TranslatePhysical<const uint8_t*>(
 +            key.base_page << 12);
@@ -6907,7 +6911,7 @@ index b96c200b9..10d56e000 100644
    desc.DepthOrArraySize = key.GetDepthOrArraySize();
    desc.MipLevels = key.mip_max_level + 1;
    desc.SampleDesc.Count = 1;
-@@ -1590,14 +1722,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+@@ -1590,14 +1723,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
            IID_PPV_ARGS(&resource)))) {
      return nullptr;
    }
@@ -7032,7 +7036,7 @@ index b96c200b9..10d56e000 100644
    TextureKey texture_key = d3d12_texture.key();
  
    DeferredCommandList& command_list =
-@@ -1644,6 +1884,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1644,6 +1885,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
    uint32_t texture_resolution_scale_y =
        texture_resolution_scaled ? draw_resolution_scale_y() : 1;
  
@@ -7092,7 +7096,7 @@ index b96c200b9..10d56e000 100644
    // The loop counter can mean two things depending on whether the packed mip
    // tail is stored as mip 0, because in this case, it would be ambiguous since
    // both the base and the mips would be on "level 0", but stored in separate
-@@ -1721,6 +2014,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1721,6 +2015,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      level_host_slice_layout.Footprint.Width = xe::round_up(
          level_host_slice_layout.Footprint.Width * texture_resolution_scale_x,
          UINT(host_block_width));
@@ -7104,7 +7108,7 @@ index b96c200b9..10d56e000 100644
      level_host_slice_layout.Footprint.Height = xe::round_up(
          level_host_slice_layout.Footprint.Height * texture_resolution_scale_y,
          UINT(host_block_height));
-@@ -1849,6 +2147,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1849,6 +2148,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
                                      block_height * texture_resolution_scale_y;
      load_constants.size_blocks[2] = level_depth;
      load_constants.height_texels = level_height;
@@ -7120,7 +7124,7 @@ index b96c200b9..10d56e000 100644
  
      uint32_t group_count_x =
          (load_constants.size_blocks[0] +
-@@ -1946,8 +2253,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1946,8 +2254,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      } else {
        source_box_ptr = nullptr;
      }
@@ -7136,7 +7140,7 @@ index b96c200b9..10d56e000 100644
                                          &location_source, source_box_ptr);
        location_dest.SubresourceIndex += texture_level_count;
        location_source.PlacedFootprint.Offset += host_slice_size;
-@@ -1956,6 +2269,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1956,6 +2270,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
  
    command_processor_.ReleaseScratchGPUBuffer(copy_buffer, copy_buffer_state);
  
@@ -7149,7 +7153,7 @@ index b96c200b9..10d56e000 100644
    return true;
  }
  
-@@ -2031,6 +2350,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
+@@ -2031,6 +2351,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
    } else {
      desc.Format = GetDXGIUnormFormat(texture_key);
    }
@@ -7161,7 +7165,7 @@ index b96c200b9..10d56e000 100644
      unsupported_format_features_used_[uint32_t(format)] |=
          is_signed ? kUnsupportedSnormBit : kUnsupportedUnormBit;
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.h b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
-index 0f9ffa650..10f1a5312 100644
+index 0f9ffa650..01b0dc241 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 @@ -144,6 +144,16 @@ class D3D12TextureCache final : public TextureCache {
@@ -7202,7 +7206,7 @@ index 0f9ffa650..10f1a5312 100644
                                               bool load_mips) override;
  
 diff --git a/src/xenia/gpu/d3d12/deferred_command_list.cc b/src/xenia/gpu/d3d12/deferred_command_list.cc
-index adaefcd4c..6b5f03490 100644
+index adaefcd4c..9ecee4956 100644
 --- a/src/xenia/gpu/d3d12/deferred_command_list.cc
 +++ b/src/xenia/gpu/d3d12/deferred_command_list.cc
 @@ -8,6 +8,7 @@
@@ -7359,7 +7363,7 @@ index 1f68826d5..cbdcd1d0a 100644
    const D3D12CommandProcessor& command_processor_;
 diff --git a/src/xenia/gpu/d3d12/el_colour.h b/src/xenia/gpu/d3d12/el_colour.h
 new file mode 100644
-index 000000000..3da2e6065
+index 000000000..ab8b8822f
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/el_colour.h
 @@ -0,0 +1,218 @@
@@ -7583,7 +7587,7 @@ index 000000000..3da2e6065
 +#endif  // XENIA_GPU_D3D12_WET_COLOUR_H_
 diff --git a/src/xenia/gpu/d3d12/el_depth24.h b/src/xenia/gpu/d3d12/el_depth24.h
 new file mode 100644
-index 000000000..211c71d68
+index 000000000..6e7dad4ad
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/el_depth24.h
 @@ -0,0 +1,128 @@
@@ -7717,7 +7721,7 @@ index 000000000..211c71d68
 +#endif  // XENIA_GPU_D3D12_WET_DEPTH24_H_
 diff --git a/src/xenia/gpu/d3d12/el_readback.h b/src/xenia/gpu/d3d12/el_readback.h
 new file mode 100644
-index 000000000..8ae14e0c6
+index 000000000..c3c398a5a
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/el_readback.h
 @@ -0,0 +1,181 @@
@@ -7904,7 +7908,7 @@ index 000000000..8ae14e0c6
 +#endif  // XENIA_GPU_D3D12_WET_READBACK_H_
 diff --git a/src/xenia/gpu/d3d12/el_smaa.h b/src/xenia/gpu/d3d12/el_smaa.h
 new file mode 100644
-index 000000000..9eec32506
+index 000000000..d9d6d512e
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/el_smaa.h
 @@ -0,0 +1,742 @@
@@ -8652,7 +8656,7 @@ index 000000000..9eec32506
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_H_
 diff --git a/src/xenia/gpu/d3d12/el_smaa_tex.h b/src/xenia/gpu/d3d12/el_smaa_tex.h
 new file mode 100644
-index 000000000..f726e959b
+index 000000000..f6bb68cfb
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/el_smaa_tex.h
 @@ -0,0 +1,15074 @@
@@ -23731,7 +23735,7 @@ index 000000000..f726e959b
 +
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_TEX_H_
 diff --git a/src/xenia/gpu/d3d12/pipeline_cache.cc b/src/xenia/gpu/d3d12/pipeline_cache.cc
-index a81b19675..058ac0922 100644
+index a81b19675..c945914c7 100644
 --- a/src/xenia/gpu/d3d12/pipeline_cache.cc
 +++ b/src/xenia/gpu/d3d12/pipeline_cache.cc
 @@ -13,6 +13,7 @@
@@ -24052,7 +24056,7 @@ index a81b19675..058ac0922 100644
    }
  }
 diff --git a/src/xenia/gpu/d3d12/pipeline_cache.h b/src/xenia/gpu/d3d12/pipeline_cache.h
-index d1ede5ffa..d26c11338 100644
+index d1ede5ffa..2652eb631 100644
 --- a/src/xenia/gpu/d3d12/pipeline_cache.h
 +++ b/src/xenia/gpu/d3d12/pipeline_cache.h
 @@ -10,6 +10,8 @@
@@ -24152,7 +24156,7 @@ index d1ede5ffa..d26c11338 100644
    void CreateQueuedPipelinesOnProcessorThread();
    std::mutex creation_request_lock_;
 diff --git a/src/xenia/gpu/dxbc_shader_translator.cc b/src/xenia/gpu/dxbc_shader_translator.cc
-index 96b7759e6..f6b7f3730 100644
+index 96b7759e6..ed99d63ed 100644
 --- a/src/xenia/gpu/dxbc_shader_translator.cc
 +++ b/src/xenia/gpu/dxbc_shader_translator.cc
 @@ -727,10 +727,32 @@ void DxbcShaderTranslator::StartPixelShader() {
@@ -24253,7 +24257,7 @@ index 64ee66b9b..333861899 100644
  
    // - Endian swap the words.
 diff --git a/src/xenia/gpu/graphics_system.cc b/src/xenia/gpu/graphics_system.cc
-index aa96166ef..c461feeaa 100644
+index aa96166ef..0a23704be 100644
 --- a/src/xenia/gpu/graphics_system.cc
 +++ b/src/xenia/gpu/graphics_system.cc
 @@ -9,6 +9,12 @@
@@ -24434,7 +24438,7 @@ index aa96166ef..c461feeaa 100644
          uint64_t last_frame_time = Clock::QueryGuestTickCount();
          while (vsync_worker_running_) {
 diff --git a/src/xenia/gpu/graphics_system.h b/src/xenia/gpu/graphics_system.h
-index 8994b20bc..dcb765345 100644
+index 8994b20bc..a185d89cf 100644
 --- a/src/xenia/gpu/graphics_system.h
 +++ b/src/xenia/gpu/graphics_system.h
 @@ -34,6 +34,34 @@ class Emulator;
@@ -24473,7 +24477,7 @@ index 8994b20bc..dcb765345 100644
  
  class GraphicsSystem {
 diff --git a/src/xenia/gpu/render_target_cache.cc b/src/xenia/gpu/render_target_cache.cc
-index 5c070f14e..f8c315022 100644
+index 5c070f14e..783c841b0 100644
 --- a/src/xenia/gpu/render_target_cache.cc
 +++ b/src/xenia/gpu/render_target_cache.cc
 @@ -10,6 +10,7 @@
@@ -24705,7 +24709,7 @@ index 5c070f14e..f8c315022 100644
        if (host_depth_encoding_different) {
          it->second.GetHostDepthRenderTarget(dest.GetDepthFormat()) = dest;
 diff --git a/src/xenia/gpu/render_target_cache.h b/src/xenia/gpu/render_target_cache.h
-index 6adf4f364..a276a5422 100644
+index 6adf4f364..2310a377a 100644
 --- a/src/xenia/gpu/render_target_cache.h
 +++ b/src/xenia/gpu/render_target_cache.h
 @@ -10,6 +10,7 @@
@@ -24812,7 +24816,7 @@ index 50694fdfe..b7e2f7307 100644
      GlobalWatchCallback callback, void* callback_context) {
    GlobalWatch* watch = new GlobalWatch;
 diff --git a/src/xenia/gpu/shared_memory.h b/src/xenia/gpu/shared_memory.h
-index 23249236c..141472c24 100644
+index 23249236c..4cb3ac8cb 100644
 --- a/src/xenia/gpu/shared_memory.h
 +++ b/src/xenia/gpu/shared_memory.h
 @@ -26,12 +26,18 @@ namespace gpu {
@@ -24869,7 +24873,7 @@ index e0fd8440d..15115f823 100644
                                    builder_->makeUintConstant(6)));
          {
 diff --git a/src/xenia/gpu/texture_cache.cc b/src/xenia/gpu/texture_cache.cc
-index 46820e2bb..bd6e796f9 100644
+index 46820e2bb..7361c5224 100644
 --- a/src/xenia/gpu/texture_cache.cc
 +++ b/src/xenia/gpu/texture_cache.cc
 @@ -11,7 +11,14 @@
@@ -25183,7 +25187,7 @@ index 46820e2bb..bd6e796f9 100644
    // invalidated by their shared memory watches.
    uint32_t resolve_page_first = address_first >> 12;
 diff --git a/src/xenia/gpu/texture_cache.h b/src/xenia/gpu/texture_cache.h
-index c892eee32..b4493472a 100644
+index c892eee32..3005c7c0c 100644
 --- a/src/xenia/gpu/texture_cache.h
 +++ b/src/xenia/gpu/texture_cache.h
 @@ -16,6 +16,7 @@
@@ -25313,7 +25317,7 @@ index c892eee32..b4493472a 100644
        textures_;
  
 diff --git a/src/xenia/gpu/vulkan/vulkan_command_processor.cc b/src/xenia/gpu/vulkan/vulkan_command_processor.cc
-index 7df306c12..1243ec8f6 100644
+index 7df306c12..cd72d1956 100644
 --- a/src/xenia/gpu/vulkan/vulkan_command_processor.cc
 +++ b/src/xenia/gpu/vulkan/vulkan_command_processor.cc
 @@ -1258,7 +1258,13 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr,
@@ -25428,7 +25432,7 @@ index 98eb495da..3803cb13d 100644
  
  #endif  // XENIA_UI_D3D12_D3D12_API_H_
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.cc b/src/xenia/ui/d3d12/d3d12_presenter.cc
-index 337cbd922..bae2722a5 100644
+index 337cbd922..81f666dc3 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.cc
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.cc
 @@ -21,6 +21,9 @@
@@ -25772,7 +25776,7 @@ index 337cbd922..bae2722a5 100644
        }
      }
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.h b/src/xenia/ui/d3d12/d3d12_presenter.h
-index a02a7e5b6..70b077413 100644
+index a02a7e5b6..548af9fd4 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.h
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.h
 @@ -11,6 +11,8 @@
@@ -25908,7 +25912,7 @@ index 287b64cb8..b25a89396 100644
  
 diff --git a/src/xenia/ui/d3d12/el_nis.h b/src/xenia/ui/d3d12/el_nis.h
 new file mode 100644
-index 000000000..be39c7219
+index 000000000..304b7060d
 --- /dev/null
 +++ b/src/xenia/ui/d3d12/el_nis.h
 @@ -0,0 +1,450 @@
@@ -26363,7 +26367,7 @@ index 000000000..be39c7219
 +
 +#endif  // XENIA_UI_D3D12_WET_NIS_H_
 diff --git a/src/xenia/ui/presenter.cc b/src/xenia/ui/presenter.cc
-index ab28ca4b4..35c47a9cd 100644
+index ab28ca4b4..7001a17d0 100644
 --- a/src/xenia/ui/presenter.cc
 +++ b/src/xenia/ui/presenter.cc
 @@ -10,6 +10,7 @@
@@ -26529,7 +26533,7 @@ index ab28ca4b4..35c47a9cd 100644
           ffx_last_size.second < output_height_clamped)) {
        // AMD FidelityFX Super Resolution - upsample along at least one axis.
 diff --git a/src/xenia/ui/presenter.h b/src/xenia/ui/presenter.h
-index b1d38224e..ba9a3bdc9 100644
+index b1d38224e..498502b23 100644
 --- a/src/xenia/ui/presenter.h
 +++ b/src/xenia/ui/presenter.h
 @@ -13,6 +13,7 @@
