@@ -72,8 +72,8 @@ namespace el::options
     void SetEffects30(bool v);
     // Fracture camera field of view in degrees: the game's Graphics.FOV setting (65 = its own).
     int CameraFov();
-    constexpr int kGameCameraFov = GAME_LP2 ? 73 : GAME_JWSH ? 90 : GAME_FR ? 52 : 65;
-    constexpr int kMinCameraFov = GAME_LP2 ? 60 : 50, kMaxCameraFov = GAME_JWSH ? 160 : 110;
+    constexpr int kGameCameraFov = GAME_EL ? 75 : GAME_LP2 ? 73 : GAME_JWSH ? 90 : GAME_FR ? 52 : 65;
+    constexpr int kMinCameraFov = GAME_LP2 || GAME_EL ? 60 : 50, kMaxCameraFov = GAME_JWSH ? 160 : GAME_EL ? 120 : 110;
     void SetCameraFov(int v);
     void SetVibration(bool v);
     bool GpuWait();

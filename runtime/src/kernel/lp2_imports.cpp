@@ -1,4 +1,4 @@
-// Imports first needed by Eat Lead that have no better place.
+// Imports first needed by Lost Planet 2 that have no better place.
 #include "kernel.h"
 #include "log.h"
 #include "memory.h"

@@ -1,4 +1,4 @@
-// Eat Lead: field of view (field_of_view in eatlead.ini, horizontal degrees at 16:9).
+// Lost Planet 2: field of view (field_of_view in eatlead.ini, horizontal degrees at 16:9).
 //
 // The game has no such option. Every camera keeps a vertical angle (+48 mFov, with +36 mFarPlane,
 // +40 mNearPlane and +44 mAspect; names from its property table, sub_8293FD20) and everything that

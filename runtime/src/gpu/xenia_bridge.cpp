@@ -1796,10 +1796,12 @@ namespace
                     el::options::SetFov(pick);
             }
 #endif
-#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2
+#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_EL
             {
                 int fov = el::options::CameraFov(), pick = fov;
-#if GAME_LP2
+#if GAME_EL
+                Row("Field of view", "Horizontal, in degrees at 16:9. 75 is the game's own; aiming still zooms in from it.");
+#elif GAME_LP2
                 Row("Field of view", "Horizontal, in degrees at 16:9. 73 is the game's own; aiming still zooms in, and cutscenes keep their framing.");
 #elif GAME_JWSH
                 Row("Field of view", "Horizontal, in degrees. 90 is the game's own; aiming still zooms in from it.");

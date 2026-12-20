@@ -1,4 +1,4 @@
-// Eat Lead: the game's own frame clock.
+// Lost Planet 2: the game's own frame clock.
 //
 // The engine's frame timer (sub_82B0FFA0 on its main object, once a frame) measures the
 // real time since the last frame and gives every system a step in frames of mFps:

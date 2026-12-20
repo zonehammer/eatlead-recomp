@@ -1,4 +1,4 @@
-// Native mouse look for Eat Lead: the mouse turns the play camera by an
+// Native mouse look for Lost Planet 2: the mouse turns the play camera by an
 // angle (one mouse count is always the same angle: no stick dead zone, ramp-up
 // or turn speed limit). Where this doesn't run (menus, scenes, the modes below)
 // the mouse goes back to the right stick after 300 ms (input.cpp NativeLookActive).

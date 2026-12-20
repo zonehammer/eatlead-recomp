@@ -1,4 +1,4 @@
-// Eat Lead's cheats (F1 > Cheats and the launcher), all off by default and
+// Lost Planet 2's cheats (F1 > Cheats and the launcher), all off by default and
 // all live: god mode, infinite ammo, infinite thermal energy, infinite Battle
 // Gauge. Each one sits on the game's single function for that number and only
 // turns away the part that takes something from the player:

@@ -1418,8 +1418,8 @@ namespace
         Combo(kResolution, L"Resolution", { L"720p (original)", L"1440p", L"2160p (4K)" }, clampIni("resolution_scale", 1, 1, 3) - 1,
               L"The game renders at this resolution.");
         // As options.h (kGameCameraFov, kMinCameraFov, kMaxCameraFov).
-        Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 73, 60, 110), L"\u00B0",
-               L"Horizontal, in degrees at 16:9. 73 is the game's own; aiming still zooms in, and cutscenes keep their framing.");
+        Slider(kFov, L"Field of view", 60, 120, clampIni("field_of_view", 75, 60, 120), L"\u00B0",
+               L"Horizontal, in degrees at 16:9. 75 is the game's own; aiming still zooms in from it.");
         Check(kVsync, L"V-Sync", ini.Get("vsync", 0) != 0, L"No tearing. Turn off for G-Sync / FreeSync.");
 
         AddSection(L"Graphics", L"Anti-aliasing, scaling and the look of the picture.");
