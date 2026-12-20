@@ -1,11 +1,18 @@
 // Eat Lead: field of view (field_of_view in eatlead.ini, horizontal degrees at 16:9).
 //
 // The camera keeps its view as a frustum: six planes, 16 bytes each, from +0 (near distance at
-// +12, far at +28, the four side planes' normals at +32.. +92). Everything that needs the
-// projection reads the frustum's extents through one function, sub_822605A0(frustum, &near,
-// &far, &left, &right, &bottom, &top): the projection matrices (sub_820ADB28, sub_820E0640),
-// culling (sub_820B61C8) and picking (sub_82172450). The extents that come back are widened here,
-// so the camera's own angle stays as the game set it and nothing adds up from frame to frame.
+// +12, far at +28, the four side planes' normals at +32.. +92). sub_820EB300(frustum, width)
+// (orthographic) and sub_8210E450(frustum, horizontal angle, near, far) (perspective) build it,
+// and sub_820EB138 keeps it in the camera and turns a copy into the world for culling. The
+// projection matrices (sub_820ADB28, sub_820E0640) and picking (sub_82172450) read it back
+// through sub_822605A0.
+//
+// The play camera's angle (+3516 in the camera, in degrees) is widened as it goes into
+// sub_8210E450, so the picture, the culling and picking all see the same view. Widening only
+// what sub_822605A0 returned (as before) left culling on the game's 75 degrees: things outside
+// that narrower view popped in and out at the edges of the picture. The angle the game keeps
+// is never changed, and the frustum is rebuilt from it each time, so nothing adds up from frame
+// to frame.
 #include "game.h"
 
 #if GAME_EL
@@ -31,13 +38,6 @@ namespace
         std::memcpy(&f, &v, 4);
         return f;
     }
-    void StoreFloat(uint8_t* base, uint32_t address, float f)
-    {
-        uint32_t v;
-        std::memcpy(&v, &f, 4);
-        PPC_STORE_U32(address, v);
-    }
-
     // One line for each new frustum and angle (square ones - shadows, reflections - only once each).
     void Note(uint8_t* base, uint32_t frustum, uint32_t lr, uint32_t lr2, float n, float l, float r, float b, float t)
     {
@@ -51,31 +51,33 @@ namespace
         if (slot.exchange(key, std::memory_order_relaxed) == key || s_lines.fetch_add(1) >= 200)
             return;
         el::Log("FOV: frustum %08X from %08X (%08X): %.2f horizontal, %.2f vertical (near %.3f, l %.3f r %.3f b %.3f t %.3f)%s",
-                frustum, lr, lr2, h, v, n, l, r, b, t, square ? "" : ", before the slider");
+                frustum, lr, lr2, h, v, n, l, r, b, t, square ? "" : ", play camera");
     }
 
-    // The play camera is 75 degrees wide at 16:9 (kGameCameraFov). Square frusta (shadow maps,
-    // reflections, cube faces) keep theirs. Aiming narrows the camera's own angle, so the zoom stays
-    // the same proportion of the wider view.
+    // The play camera is 75 degrees wide at 16:9 (kGameCameraFov). Aiming narrows the camera's own
+    // width, so the zoom stays the same proportion of the wider view.
     const double kGameTan = std::tan(75.0 * kDeg / 2);
+}
 
-    void Widen(uint8_t* base, uint32_t pl, uint32_t pr, uint32_t pb, uint32_t pt)
+extern "C" void __imp__sub_8210E450(PPCContext& ctx, uint8_t* base);
+
+// sub_8210E450(frustum, horizontal angle in degrees, near, far): the perspective frustum builder.
+// Its only callers are the play camera's (sub_82135F38 when it is set up, sub_821726D0 and
+// sub_821729A8 each time its angle changes, aiming included).
+PPC_FUNC(sub_8210E450)
+{
+    const int fov = el::options::CameraFov();
+    if (fov != el::options::kGameCameraFov)
     {
-        int fov = el::options::CameraFov();
-        if (fov == el::options::kGameCameraFov)
-            return;
-        float l = LoadFloat(base, pl), r = LoadFloat(base, pr), b = LoadFloat(base, pb), t = LoadFloat(base, pt);
-        if (std::fabs(std::fabs(r - l) - std::fabs(t - b)) < 1e-4f * std::fabs(r - l))
-            return;   // square
-        float k = float(std::tan(fov * kDeg / 2) / kGameTan);
-        StoreFloat(base, pl, l * k);
-        StoreFloat(base, pr, r * k);
-        StoreFloat(base, pb, b * k);
-        StoreFloat(base, pt, t * k);
+        const double k = std::tan(fov * kDeg / 2) / kGameTan;
+        const double angle = ctx.f1.f64;   // degrees
+        ctx.f1.f64 = double(float(2 * std::atan(k * std::tan(angle * kDeg / 2)) / kDeg));
         static std::atomic<int> s_last{ -1 };
         if (s_last.exchange(fov) != fov)
-            el::Log("FOV: field of view %d (play camera's extents x%.3f)", fov, k);
+            el::Log("FOV: field of view %d: play camera %.2f degrees wide, now %.2f (from %08X)", fov, angle, ctx.f1.f64,
+                    uint32_t(ctx.lr));
     }
+    __imp__sub_8210E450(ctx, base);
 }
 
 PPC_FUNC(sub_822605A0)
@@ -87,6 +89,5 @@ PPC_FUNC(sub_822605A0)
     __imp__sub_822605A0(ctx, base);
     Note(base, frustum, lr, lr2, LoadFloat(base, pn), LoadFloat(base, pl), LoadFloat(base, pr), LoadFloat(base, pb),
          LoadFloat(base, pt));
-    Widen(base, pl, pr, pb, pt);
 }
 #endif
