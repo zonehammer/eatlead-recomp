@@ -371,7 +371,7 @@ namespace
         el::ui::Data(AddRow(el::ui::Kind::Button, id, label, help))->button = button;
     }
 
-    // Opens a section: its options, and the ring, the line and the heading drawn for it.
+    // Opens a section: its options, its plate lit and its name on the heading.
     void ShowSection(int pick)
     {
         using namespace el::ui;
@@ -384,8 +384,8 @@ namespace
         {
             HWND tab = Item(kTabFirst + i);
             Data(tab)->on = i == s_section;
-            const float dy = ItemY(i, count) - kRingY, half = std::sqrt(kRingR * kRingR - dy * dy) - 20;
-            SetWindowPos(tab, nullptr, K(kRingX - half), K(kRingY + dy - kPitch * 0.45f), K(half * 2), K(kPitch * 0.9f), SWP_NOZORDER | SWP_NOACTIVATE);
+            const float pitch = TabPitch(count);
+            SetWindowPos(tab, nullptr, K(kTabX), K(ItemY(i, count) - pitch * 0.5f), K(kTabW), K(pitch), SWP_NOZORDER | SWP_NOACTIVATE);
             for (HWND row : s_sections[size_t(i)].rows)
                 ShowWindow(row, i == s_section ? SW_SHOWNA : SW_HIDE);
         }
@@ -486,7 +486,7 @@ namespace
         HBITMAP art = nullptr;
         for (const char* name : { "launcher_banner.png", "launcher_banner.jpg", "launcher_banner.jpeg" })
             if (!art && fs::exists(s_dir / name))
-                art = DecodeBanner(ReadAll(s_dir / name), el::ui::K(el::ui::kArtW), el::ui::K(el::ui::kHeadH));
+                art = DecodeBanner(ReadAll(s_dir / name), el::ui::K(el::ui::kArtW), el::ui::K(el::ui::kArtH));
         el::ui::PaintPage(art, std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION)));
         if (art)
             DeleteObject(art);

@@ -1,7 +1,7 @@
-// The look of Setup and the launcher's smaller windows: the charcoal, teal and
-// cut-corner buttons of the F1 menu (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle);
-// orange for the main button. Names below still say "lava" for the accent colour
-// (kept from the Fracture launcher this comes from).
+// The look of Setup and the launcher's smaller windows: the brown plates, cream text
+// and gold light of the launcher and F1 menu, which come from the game's own menus
+// (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle). Names below still say "lava" for
+// the accent colour (kept from the Fracture launcher this comes from).
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
 // WM_CTLCOLOR*, buttons, checkboxes and sliders drawn here through NM_CUSTOMDRAW,
@@ -24,18 +24,18 @@
 
 namespace el::theme
 {
-    constexpr COLORREF kBg = RGB(30, 33, 34);           // charcoal
-    constexpr COLORREF kPanel = RGB(42, 46, 48);       // a section's panel
-    constexpr COLORREF kEdge = RGB(84, 92, 95);        // borders, slider track
-    constexpr COLORREF kHover = RGB(44, 72, 74);
-    constexpr COLORREF kText = RGB(236, 240, 241);
-    constexpr COLORREF kDim = RGB(160, 168, 171);
-    constexpr COLORREF kDisabled = RGB(104, 110, 112);
-    constexpr COLORREF kLava = RGB(38, 210, 214);      // the game's menu teal (the accent)
-    constexpr COLORREF kLavaHot = RGB(150, 246, 244);  // lit teal, highlights
-    constexpr COLORREF kLavaDeep = RGB(12, 72, 76);     // dark teal
-    constexpr COLORREF kOnLava = RGB(8, 26, 28);       // text and ticks on the accent colour
-    constexpr COLORREF kOnPrimary = RGB(255, 255, 255);  // text on the thermal-orange Play button
+    constexpr COLORREF kBg = RGB(40, 30, 24);          // dark brown, as the game's menu plates
+    constexpr COLORREF kPanel = RGB(62, 44, 34);       // a section's panel
+    constexpr COLORREF kEdge = RGB(150, 128, 104);     // borders, slider track
+    constexpr COLORREF kHover = RGB(96, 70, 52);
+    constexpr COLORREF kText = RGB(239, 233, 221);
+    constexpr COLORREF kDim = RGB(176, 166, 150);
+    constexpr COLORREF kDisabled = RGB(120, 108, 96);
+    constexpr COLORREF kLava = RGB(226, 190, 128);     // the gold of the game's lit plate (the accent)
+    constexpr COLORREF kLavaHot = RGB(255, 238, 200);  // lit cream, highlights
+    constexpr COLORREF kLavaDeep = RGB(110, 80, 54);   // dark gold
+    constexpr COLORREF kOnLava = RGB(44, 34, 26);      // text and ticks on the accent colour
+    constexpr COLORREF kOnPrimary = RGB(44, 34, 26);   // text on the cream Play button
 
     inline HBRUSH Brush(COLORREF c)
     {
@@ -288,9 +288,9 @@ namespace el::theme
              focus = cd.uItemState & CDIS_FOCUS, disabled = cd.uItemState & CDIS_DISABLED;
         bool primary = GetPropW(button, L"frPrimary") != nullptr;
         FillRect(dc, &r, Brush(BackOf(button)));
-        // Flat, with a cut corner, as in the F1 menu.
+        // Flat, with a cut corner; the main one lit cream, as the game's chosen plate.
         {
-            const COLORREF back = BackOf(button), line = disabled ? kEdge : primary ? RGB(240, 132, 40) : kLava;
+            const COLORREF back = BackOf(button), line = disabled ? kEdge : primary ? RGB(250, 238, 206) : kLava;
             const double fill = disabled ? 0.10 : down ? 0.75 : primary ? (hot || focus ? 0.9 : 0.6) : hot || focus ? 0.5 : 0.14;
             const int cut = std::max(4, int(r.bottom - r.top) / 4), x = r.right - 1, y = r.bottom - 1;
             const POINT p[5] = { { r.left, r.top }, { x - cut, r.top }, { x, r.top + cut }, { x, y }, { r.left, y } };
