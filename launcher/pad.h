@@ -38,6 +38,8 @@ namespace launcher_pad
         std::function<int()> menuAt;            // in the list that opened: which choice is the current one
         std::function<void(bool, bool)> changed;   // connected, PlayStation
         WPARAM tabEnter = VK_RIGHT;             // the key that goes from a section into its options
+        // A window that draws its own menu (no child controls): it gets the presses itself.
+        std::function<void(uint32_t)> press;
     };
     inline Host s_host;
 
@@ -243,6 +245,8 @@ namespace launcher_pad
 
         HWND focus = GetFocus();
         HWND window = focus ? GetAncestor(focus, GA_ROOT) : GetActiveWindow();
+        if (!focus && s_host.press && GetActiveWindow() == s_host.window)
+            window = s_host.window;
         GUITHREADINFO gui{};
         gui.cbSize = sizeof(gui);
         if (GetGUIThreadInfo(GetCurrentThreadId(), &gui) && (gui.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)))
@@ -254,6 +258,11 @@ namespace launcher_pad
         if (!window)
             return;
 
+        if (window == s_host.window && s_host.press)
+        {
+            s_host.press(button);
+            return;
+        }
         if (window == s_host.window)
         {
             // The mouse can have lit another row than the one with the focus.
@@ -379,7 +388,8 @@ namespace launcher_pad
 
     inline std::wstring Guide(bool connected, bool playstation)
     {
-        return !connected ? L"" : playstation ? L"Cross select    Circle back    L1 / R1 section    Options play" : L"A select    B back    LB / RB section    Start play";
+        // "\x01" then key|word pairs: the button prompts.
+        return !connected ? L"" : playstation ? L"\x01" L"X|Select|O|Back|L1 R1|Section|Options|Play" : L"\x01" L"A|Select|B|Back|LB RB|Section|Start|Play";
     }
 
     inline HHOOK s_hook = nullptr;

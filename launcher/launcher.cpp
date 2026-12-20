@@ -1,6 +1,6 @@
-// Eat Lead Launcher: a small settings window that edits eatlead.ini (the same file the
-// in-game F1 overlay uses) and starts EatLeadRecomp.exe. Drawn like the F1 menu
-// (menu_ui.h); plain Win32, no dependencies.
+// Eat Lead Launcher: a settings window that edits eatlead.ini (the same file the
+// in-game F1 overlay uses) and starts EatLeadRecomp.exe. Drawn on the GPU exactly as
+// the F1 menu is (runtime/src/ui/menu3d.h, gpu_window.h); full controller support.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -11,7 +11,6 @@
 #include "gpu_info.h"
 #include "maintenance.h"
 #include "theme.h"
-#include "menu_ui.h"
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -35,7 +34,13 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <functional>
+#include <windowsx.h>
 #include "pad.h"   // needs the standard headers and NOMINMAX from above
+#include "gpu_window.h"
+#include "ui/menu3d.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "third_party/stb/stb_image_write.h"
 
 namespace fs = std::filesystem;
 
@@ -159,7 +164,6 @@ namespace
         return h_;
     }
 
-    HWND Item(int id) { return GetDlgItem(s_window, id); }
     HWND KeyItem(int id) { return GetDlgItem(s_keysWindow, id); }
 
     std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
@@ -330,70 +334,93 @@ namespace
         ShowWindow(s_keysWindow, SW_SHOW);
     }
 
-    // ---- The options, a section at a time (menu_ui.h draws them) ----
-    struct Section { const wchar_t* name; const wchar_t* help; std::vector<HWND> rows; };
+    // ---- The options: what each row holds (the menu further down draws them) ----
+    enum class Kind { List, Check, Slider, Button };
+    struct Opt
+    {
+        Kind kind = Kind::Button;
+        int id = 0;
+        std::string label, help, button, suffix;   // UTF-8
+        std::vector<std::string> items;
+        int value = 0, lo = 0, hi = 100;
+        bool enabled = true;
+    };
+    struct Section { std::string name, help; std::vector<int> rows; };
     std::vector<Section> s_sections;
+    std::map<int, Opt> s_opts;
     int s_section = 0;
 
-    void AddSection(const wchar_t* name, const wchar_t* help)
+    std::string Utf8(const std::wstring& w)
     {
-        el::ui::Make(s_window, el::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, 0, 0, 10, 10, help);
-        s_sections.push_back({ name, help, {} });
+        if (w.empty())
+            return {};
+        int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
+        std::string s(size_t(n), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr);
+        return s;
     }
-    HWND AddRow(el::ui::Kind kind, int id, const wchar_t* label, const wchar_t* help)
+    Opt& O(int id) { return s_opts[id]; }
+    void AddSection(const wchar_t* name, const wchar_t* help) { s_sections.push_back({ Utf8(name), Utf8(help), {} }); }
+    Opt& AddRow(Kind kind, int id, const wchar_t* label, const wchar_t* help)
     {
-        auto& rows = s_sections.back().rows;
-        HWND h = el::ui::Make(s_window, kind, id, label, el::ui::kPanelX, el::ui::kPanelY + el::ui::kRowH * float(rows.size()), el::ui::kRowW, el::ui::kRowH, help);
-        rows.push_back(h);
-        return h;
+        Opt& o = s_opts[id];
+        o.kind = kind, o.id = id, o.label = Utf8(label), o.help = Utf8(help);
+        s_sections.back().rows.push_back(id);
+        return o;
     }
-    HWND Combo(int id, const wchar_t* label, std::initializer_list<const wchar_t*> items, int selected, const wchar_t* help)
+    void AddItem(int id, const wchar_t* item) { O(id).items.push_back(Utf8(item)); }
+    void SetValue(int id, int v)
     {
-        HWND c = AddRow(el::ui::Kind::List, id, label, help);
+        Opt& o = O(id);
+        o.value = o.kind == Kind::Slider ? std::clamp(v, o.lo, o.hi)
+                : o.kind == Kind::List   ? std::clamp(v, 0, std::max(0, int(o.items.size()) - 1))
+                                         : v;
+    }
+    void Combo(int id, const wchar_t* label, std::initializer_list<const wchar_t*> items, int selected, const wchar_t* help)
+    {
+        AddRow(Kind::List, id, label, help);
         for (auto* item : items)
-            SendMessageW(c, CB_ADDSTRING, 0, LPARAM(item));
-        SendMessageW(c, CB_SETCURSEL, WPARAM(selected), 0);
-        return c;
+            AddItem(id, item);
+        SetValue(id, selected);
     }
-    void Check(int id, const wchar_t* label, bool on, const wchar_t* help)
-    {
-        SendMessageW(AddRow(el::ui::Kind::Check, id, label, help), BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
-    }
+    void Check(int id, const wchar_t* label, bool on, const wchar_t* help) { AddRow(Kind::Check, id, label, help).value = on; }
     void Slider(int id, const wchar_t* label, int lo, int hi, int value, const wchar_t* suffix, const wchar_t* help)
     {
-        HWND t = AddRow(el::ui::Kind::Slider, id, label, help);
-        el::ui::Data(t)->suffix = suffix;
-        SendMessageW(t, TBM_SETRANGE, TRUE, MAKELPARAM(lo, hi));
-        SendMessageW(t, TBM_SETPOS, TRUE, value);
+        Opt& o = AddRow(Kind::Slider, id, label, help);
+        o.lo = lo, o.hi = hi, o.suffix = Utf8(suffix);
+        SetValue(id, value);
     }
     void Button(int id, const wchar_t* label, const wchar_t* button, const wchar_t* help)
     {
-        el::ui::Data(AddRow(el::ui::Kind::Button, id, label, help))->button = button;
+        AddRow(Kind::Button, id, label, help).button = Utf8(button);
+    }
+    bool Checked(int id) { return O(id).value != 0; }
+    int Selected(int id) { return O(id).value; }
+    int Pos(int id) { return O(id).value; }
+
+    // A small list in front of the menu: a list row's choices, or a button's menu.
+    struct Menu
+    {
+        bool open = false;
+        int owner = 0;                                     // the row it opened from
+        std::vector<std::pair<int, std::string>> items;    // id 0: a divider
+        int lit = 0;
+        std::function<void(int)> done;
+    };
+    Menu s_menu;
+    void OpenMenu(int owner, std::vector<std::pair<int, std::string>> items, int lit, std::function<void(int)> done)
+    {
+        s_menu = Menu{};
+        s_menu.open = !items.empty(), s_menu.owner = owner, s_menu.done = std::move(done), s_menu.items = std::move(items);
+        s_menu.lit = std::clamp(lit, 0, std::max(0, int(s_menu.items.size()) - 1));
+        while (s_menu.lit < int(s_menu.items.size()) - 1 && !s_menu.items[size_t(s_menu.lit)].first)
+            s_menu.lit++;
     }
 
-    // Opens a section: its options, its plate lit and its name on the heading.
-    void ShowSection(int pick)
-    {
-        using namespace el::ui;
-        const int count = int(s_sections.size());
-        s_section = std::clamp(pick, 0, count - 1);
-        s_sectionHelp = s_sections[size_t(s_section)].help;
-        PaintSection(s_sections[size_t(s_section)].name, s_section, count);
-        SendMessageW(s_window, WM_SETREDRAW, FALSE, 0);
-        for (int i = 0; i < count; i++)
-        {
-            HWND tab = Item(kTabFirst + i);
-            Data(tab)->on = i == s_section;
-            const float pitch = TabPitch(count);
-            SetWindowPos(tab, nullptr, K(kTabX), K(ItemY(i, count) - pitch * 0.5f), K(kTabW), K(pitch), SWP_NOZORDER | SWP_NOACTIVATE);
-            for (HWND row : s_sections[size_t(i)].rows)
-                ShowWindow(row, i == s_section ? SW_SHOWNA : SW_HIDE);
-        }
-        SendMessageW(s_window, WM_SETREDRAW, TRUE, 0);
-        if (s_help)
-            SetWindowTextW(s_help, s_sectionHelp.c_str());
-        RedrawWindow(s_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE);
-    }
+    std::string s_status, s_updateText;   // the two lines in the foot
+    bool s_canPlay = false;
+    std::vector<int> s_actions;   // pressed during a frame, done after it (they may open windows)
+    void Act(int id) { s_actions.push_back(id); }
 
     // game/extracted above the launcher's folder (as EatLeadRecomp.exe looks for it).
     fs::path FindGame()
@@ -409,91 +436,6 @@ namespace
         return {};
     }
 
-    // ---- The picture ----
-    // Behind the heading: launcher_banner.png / .jpg next to the launcher (the
-    // project's own art; put your own there if you like).
-    std::vector<uint8_t> ReadAll(const fs::path& path)
-    {
-        std::ifstream f(path, std::ios::binary);
-        return std::vector<uint8_t>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-    }
-
-    // Decodes an image, crops it to the space's shape (its middle) and scales it to
-    // width x height pixels.
-    HBITMAP DecodeBanner(const std::vector<uint8_t>& data, int width, int height)
-    {
-        IWICImagingFactory* wic = nullptr;
-        if (data.empty() || FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                                    IID_PPV_ARGS(&wic))))
-            return nullptr;
-        HBITMAP result = nullptr;
-        IWICStream* stream = nullptr;
-        IWICBitmapDecoder* decoder = nullptr;
-        IWICBitmapFrameDecode* frame = nullptr;
-        IWICFormatConverter* converter = nullptr;
-        IWICBitmapClipper* clipper = nullptr;
-        IWICBitmapScaler* scaler = nullptr;
-        UINT w = 0, h = 0;
-        if (SUCCEEDED(wic->CreateStream(&stream)) &&
-            SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data.data()), DWORD(data.size()))) &&
-            SUCCEEDED(wic->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h &&
-            SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
-            SUCCEEDED(converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr,
-                                            0.0, WICBitmapPaletteTypeCustom)))
-        {
-            // Largest part of the image with the banner's shape.
-            WICRect crop{ 0, 0, INT(w), INT(h) };
-            if (uint64_t(w) * height > uint64_t(h) * width)
-            {
-                crop.Width = INT(uint64_t(h) * width / height);
-                crop.X = (INT(w) - crop.Width) / 2;
-            }
-            else
-            {
-                crop.Height = INT(uint64_t(w) * height / width);
-                crop.Y = (INT(h) - crop.Height) / 2;
-            }
-            std::vector<uint8_t> pixels(size_t(width) * height * 4);
-            if (SUCCEEDED(wic->CreateBitmapClipper(&clipper)) && SUCCEEDED(clipper->Initialize(converter, &crop)) &&
-                SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
-                // 4 = high-quality cubic (Windows 10; not in every SDK's headers).
-                (SUCCEEDED(scaler->Initialize(clipper, width, height, WICBitmapInterpolationMode(4))) ||
-                 SUCCEEDED(scaler->Initialize(clipper, width, height, WICBitmapInterpolationModeFant))) &&
-                SUCCEEDED(scaler->CopyPixels(nullptr, width * 4, UINT(pixels.size()), pixels.data())))
-            {
-                BITMAPINFO bi{};
-                bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-                bi.bmiHeader.biWidth = width;
-                bi.bmiHeader.biHeight = -height;   // top-down
-                bi.bmiHeader.biPlanes = 1;
-                bi.bmiHeader.biBitCount = 32;
-                bi.bmiHeader.biCompression = BI_RGB;
-                void* bits = nullptr;
-                result = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-                if (result && bits)
-                    std::memcpy(bits, pixels.data(), pixels.size());
-            }
-        }
-        for (IUnknown* u : std::initializer_list<IUnknown*>{ scaler, clipper, converter, frame, decoder, stream, wic })
-            if (u)
-                u->Release();
-        return result;
-    }
-
-    void PaintBackground()
-    {
-        HBITMAP art = nullptr;
-        for (const char* name : { "launcher_banner.png", "launcher_banner.jpg", "launcher_banner.jpeg" })
-            if (!art && fs::exists(s_dir / name))
-                art = DecodeBanner(ReadAll(s_dir / name), el::ui::K(el::ui::kArtW), el::ui::K(el::ui::kArtH));
-        el::ui::PaintPage(art, std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION)));
-        if (art)
-            DeleteObject(art);
-    }
-
-    std::wstring s_padGuide;   // what the controller's buttons do, while one is connected
-
     void UpdateStatus()
     {
         std::wstring text;
@@ -501,17 +443,11 @@ namespace
             text = L"EatLeadRecomp.exe is missing - the launcher must be next to it.";
         else if (s_gameDir.empty())
             text = L"Game files not found: put your extracted disc in game\\extracted (with default.xex).";
-        else if (!s_padGuide.empty())
-            text = s_padGuide;
         else
             text = L"Game files: " + s_gameDir.wstring();
-        SetWindowTextW(Item(kStatus), text.c_str());
-        EnableWindow(Item(kPlay), fs::exists(s_dir / "EatLeadRecomp.exe") && !s_gameDir.empty());
+        s_status = Utf8(text);
+        s_canPlay = fs::exists(s_dir / "EatLeadRecomp.exe") && !s_gameDir.empty();
     }
-
-    bool Checked(int id) { return SendMessageW(Item(id), BM_GETCHECK, 0, 0) == BST_CHECKED; }
-    int Selected(int id) { return int(SendMessageW(Item(id), CB_GETCURSEL, 0, 0)); }
-    int Pos(int id) { return int(SendMessageW(Item(id), TBM_GETPOS, 0, 0)); }
 
     std::string ChosenMonitor(int sel);
 
@@ -855,15 +791,6 @@ namespace
                     L"Eat Lead Launcher", ok ? MB_ICONINFORMATION : MB_ICONWARNING);
     }
 
-    // A small menu under a button.
-    int ButtonMenu(int buttonId, std::initializer_list<std::pair<int, const wchar_t*>> items)
-    {
-        std::vector<el::ui::MenuItem> list;
-        for (auto& [id, text] : items)
-            list.push_back({ id, text ? text : L"", false });
-        return el::ui::PickFrom(s_window, list, el::ui::BelowValue(Item(buttonId)), TPM_LEFTALIGN);
-    }
-
     void OpenSaves()
     {
         std::error_code ec;
@@ -1000,8 +927,8 @@ namespace
             UpdateNow();
             return;
         }
-        SetWindowTextW(Item(kUpdateText), L"Checking...");
-        EnableWindow(Item(kCheckUpdates), FALSE);
+        s_updateText = "Checking...";
+        O(kCheckUpdates).enabled = false;
         std::thread([] {
             std::string json = HttpsGet(L"api.github.com", L"/repos/zonehammer/eatlead-recomp/releases/latest");
             std::wstring* text = new std::wstring;
@@ -1106,11 +1033,11 @@ namespace
     // ---- Monitor choice (eatlead.ini monitor = \\.\DISPLAYn; empty = the main display) ----
     std::vector<std::wstring> s_monitors;   // device names, in the combo's order after "Main display"
 
-    void FillMonitors(HWND combo, const std::string& chosen)
+    void FillMonitors(int combo, const std::string& chosen)
     {
-        struct Ctx { HWND combo; const std::string* chosen; int sel; };
+        struct Ctx { int combo; const std::string* chosen; int sel; };
         Ctx c{ combo, &chosen, 0 };
-        SendMessageW(combo, CB_ADDSTRING, 0, LPARAM(L"Main display"));
+        AddItem(combo, L"Main display");
         s_monitors.clear();
         EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM p) -> BOOL {
             auto* c = reinterpret_cast<Ctx*>(p);
@@ -1126,14 +1053,14 @@ namespace
             std::swprintf(text, 160, L"%ls: %ldx%ld, %lu Hz%ls", shortName.c_str(), info.rcMonitor.right - info.rcMonitor.left,
                           info.rcMonitor.bottom - info.rcMonitor.top, mode.dmDisplayFrequency,
                           (info.dwFlags & MONITORINFOF_PRIMARY) ? L" (main)" : L"");
-            SendMessageW(c->combo, CB_ADDSTRING, 0, LPARAM(text));
+            AddItem(c->combo, text);
             s_monitors.push_back(name);
             std::wstring want(c->chosen->begin(), c->chosen->end());
             if (!want.empty() && _wcsicmp(want.c_str(), name.c_str()) == 0)
                 c->sel = int(s_monitors.size());
             return TRUE;
         }, reinterpret_cast<LPARAM>(&c));
-        SendMessageW(combo, CB_SETCURSEL, WPARAM(c.sel), 0);
+        SetValue(combo, c.sel);
     }
 
     std::string ChosenMonitor(int sel)
@@ -1391,7 +1318,6 @@ namespace
         auto clampIni = [&](const char* key, int def, int lo, int hi) {
             return std::min(std::max(ini.Get(key, def), lo), hi);
         };
-        using el::ui::Kind;
         AddSection(L"General", L"Language, button prompts and saves.");
         {
             static const int kLanguageIds[] = { 0, 1, 3, 4, 5, 6 };
@@ -1413,7 +1339,8 @@ namespace
         Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
 
         AddSection(L"Display", L"Window, resolution, field of view and V-Sync.");
-        FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
+        AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on.");
+        FillMonitors(kMonitor, ini.GetString("monitor", ""));
         Check(kFullscreen, L"Fullscreen", ini.Get("fullscreen", 0) != 0, L"Fills the screen. F11 does the same in the game.");
         Combo(kResolution, L"Resolution", { L"720p (original)", L"1440p", L"2160p (4K)" }, clampIni("resolution_scale", 1, 1, 3) - 1,
               L"The game renders at this resolution.");
@@ -1443,18 +1370,18 @@ namespace
         for (size_t i = 0; i < s_fpsValues.size(); i++)
             if (s_fpsValues[i] == fps)
                 fpsIndex = int(i);
-        HWND fpsCombo = Combo(kFps, L"Frame rate",
+        Combo(kFps, L"Frame rate",
                               { L"30 (original)", L"40 (handheld)", L"60", L"120", L"144", L"165", L"240", L"360", L"Match monitor" }, 0,
                               L"The game's own speed is 30 FPS; higher rates keep game time correct.");
         if (fpsIndex < 0)
         {
             // A custom rate from eatlead.ini: keep it as its own choice.
             std::wstring text = std::to_wstring(fps) + L" (eatlead.ini)";
-            SendMessageW(fpsCombo, CB_ADDSTRING, 0, LPARAM(text.c_str()));
+            AddItem(kFps, text.c_str());
             s_fpsValues.push_back(fps);
             fpsIndex = int(s_fpsValues.size()) - 1;
         }
-        SendMessageW(fpsCombo, CB_SETCURSEL, WPARAM(fpsIndex), 0);
+        SetValue(kFps, fpsIndex);
         Check(kVideoMode, L"Videos at 30 FPS", ini.Get("video_mode", 1) != 0, L"Avoids flicker in the game's videos.");
         Check(kShaderCache, L"Shader cache", ini.Get("shader_cache", 1) != 0, L"Keeps shaders between runs: less stutter after the first time.");
         Check(kAsyncShaders, L"Don't wait for shaders", ini.Get("async_shaders", 1) != 0,
@@ -1486,46 +1413,797 @@ namespace
         Button(kReportBug, L"Report a bug", L"Open", L"Gathers the logs and opens the bug report page.");
         Button(kAchievements, L"Achievements", L"Show", L"What you have unlocked so far.");
 
-        el::ui::Make(s_window, Kind::Help, kHelp, L"", 40, el::ui::kHintY + 6, 1840, el::ui::kFootY - el::ui::kHintY - 12);
-        el::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 48, 984, 300, 60,
-                      L"For handheld PCs (Ryzen Z1 Extreme and similar): 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
-        el::ui::Make(s_window, Kind::Note, kUpdateText, L"", 384, 976, 1130, 36);
-        el::ui::Make(s_window, Kind::Note, kStatus, L"", 384, 1016, 1130, 36);
-        el::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1548, 966, 324, 96, L"Saves your settings and starts Eat Lead.");
-        for (int i = int(s_sections.size()); i-- > 0;)   // the sections come first for Tab and the arrow keys
-            SetWindowPos(Item(kTabFirst + i), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        ShowSection(0);
         UpdateStatus();
     }
 
-    // The controller (pad.h): what this window does with the buttons.
+    // ---- The menu, drawn like the F1 menu: slabs floating in 3D in the blueprint city ----
+    // The same drawing as the game's F1 menu (runtime/src/ui/menu3d.h): the sections as
+    // brown plates turned in towards a gunmetal options slab, the chosen ones sliding out
+    // like drawers. Positions are in units of a 1920 x 1080 page.
+    using namespace el::menu3d;
+    constexpr ImU32 kOrange = IM_COL32(232, 144, 42, 255);
+    enum Zone { kZonePlates, kZoneRows, kZoneFoot };
+    int s_zone = kZoneFoot, s_row = 0, s_foot = 1, s_scroll = 0, s_hotPlate = -1;
+    bool s_mouseMode = false;   // the mouse lit things last: the view keeps still under it
+    bool s_padOn = false, s_padPS = false;
+    float s_platePull[16] = {}, s_footPull[2] = {};
+    std::map<int, float> s_rowPull;
+    ImVec2 s_look{ 0, 0 };   // the view's lean towards what is lit
+    double s_openedAt = -1;
+    float s_k = 0.5f;
+    ImVec2 s_origin{ 0, 0 };
+    constexpr int kVisibleRows = 6;
+    constexpr float kPitch = 88, kRowH = 82, kPullDepth = 30;   // rows, in layout units
+
+    ImVec2 R(float x, float y) { return ImVec2(s_origin.x + x * s_k, s_origin.y + y * s_k); }
+    const std::vector<int>& Rows() { return s_sections[size_t(s_section)].rows; }
+
+    // An option row's place on the options slab (flat, before it is turned into the scene).
+    struct RowGeo { ImVec2 lo, hi; float valueX, valueW; };
+    RowGeo Geo(int row)
+    {
+        const float k = s_k, pitch = kPitch * k, w = 944 * k;
+        const ImVec2 p = R(878, 262);
+        ImVec2 lo(p.x, p.y + float(row - s_scroll) * pitch), hi(lo.x + w, lo.y + kRowH * k);
+        const float vx = lo.x + w * 0.42f + 12 * k;
+        return { lo, hi, vx, hi.x - vx - 8 * k };
+    }
+    float SliderX0(const RowGeo& g) { return g.valueX + 24 * s_k; }
+    float SliderX1(const RowGeo& g) { return g.valueX + g.valueW - 130 * s_k; }
+
+    // What the mouse can land on: a part's flat rectangle in its space, at depth z. The
+    // nearest part under the mouse wins, as you'd expect from what is drawn in front.
+    enum Target { kNothing, kPlate, kRow, kFoot, kMenuItem, kMenuPanel };
+    struct Hit { ImRect rect; Space space; float z; Target what; int index; };
+    std::vector<Hit> s_hits, s_hitsNext;   // last frame's (what is on the screen); this frame's
+    struct Point { Target what = kNothing; int index = -1; ImVec2 flat{ 0, 0 }; Space space{}; float z = 0; };
+    Point s_hover, s_dragAt;
+    bool s_mouseIn = false;
+    int s_drag = 0;   // the slider being dragged
+
+    Point Pick(ImVec2 m)
+    {
+        Point best;
+        float bestZ = FLT_MAX;
+        for (const Hit& h : s_hits)
+        {
+            ImVec2 p = h.space.Unproject(m, h.z);
+            if (!h.rect.Contains(p))
+                continue;
+            float z = h.space.World(p, h.z).z;
+            if (h.what == kMenuPanel)
+                z -= 1e6f;   // the list is in front of everything
+            else if (h.what == kMenuItem)
+                z -= 2e6f;
+            if (z < bestZ)
+                bestZ = z, best = { h.what, h.index, p, h.space, h.z };
+        }
+        return best;
+    }
+
+    void ShowSection(int pick)
+    {
+        s_section = std::clamp(pick, 0, int(s_sections.size()) - 1);
+        s_row = 0, s_scroll = 0;
+        s_menu.open = false;
+    }
+    void Step(Opt& o, int by)   // left / right on a row
+    {
+        if (!o.enabled)
+            return;
+        if (o.kind == Kind::Check)
+            o.value = !o.value;
+        else if (o.kind == Kind::List && !o.items.empty())
+            o.value = (o.value + by + int(o.items.size())) % int(o.items.size());
+        else if (o.kind == Kind::Slider)
+            o.value = std::clamp(o.value + by * std::max(1, (o.hi - o.lo) / 100), o.lo, o.hi);
+    }
+    void PressRow(Opt& o)   // A, Enter or a click
+    {
+        if (!o.enabled)
+            return;
+        if (o.kind == Kind::Check)
+            Step(o, 1);
+        else if (o.kind == Kind::List)
+        {
+            std::vector<std::pair<int, std::string>> items;
+            for (size_t i = 0; i < o.items.size(); i++)
+                items.push_back({ int(i) + 1, o.items[i] });
+            const int id = o.id;
+            OpenMenu(id, std::move(items), o.value, [id](int pick) { SetValue(id, pick - 1); });
+        }
+        else if (o.kind == Kind::Button)
+            Act(o.id);
+    }
+
+    // A button from the controller (pad.h), or the key that stands for it.
+    void MenuPress(uint32_t b)
+    {
+        using namespace launcher_pad;
+        s_mouseMode = false;
+        if (s_menu.open)
+        {
+            const int n = int(s_menu.items.size());
+            auto move = [&](int by) {
+                int i = s_menu.lit;
+                do
+                    i = (i + by + n) % n;
+                while (!s_menu.items[size_t(i)].first && i != s_menu.lit);
+                s_menu.lit = i;
+            };
+            if (b == kUp)
+                move(-1);
+            else if (b == kDown)
+                move(1);
+            else if (b == kA)
+            {
+                Menu m = s_menu;
+                s_menu.open = false;
+                if (m.done && m.items[size_t(m.lit)].first)
+                    m.done(m.items[size_t(m.lit)].first);
+            }
+            else if (b == kB || b == kLeft || b == kRight)
+                s_menu.open = false;
+            return;
+        }
+        const int count = int(s_sections.size()), rows = int(Rows().size());
+        if (b == kLB || b == kRB)
+        {
+            ShowSection((s_section + (b == kLB ? -1 : 1) + count) % count);
+            s_zone = kZonePlates;
+            return;
+        }
+        if (b == kStart)
+        {
+            Act(kPlay);
+            return;
+        }
+        switch (s_zone)
+        {
+        case kZonePlates:   // down the plates shows each section
+            if (b == kUp && s_section > 0)
+                ShowSection(s_section - 1);
+            else if (b == kDown && s_section < count - 1)
+                ShowSection(s_section + 1);
+            else if (b == kDown)
+                s_zone = kZoneFoot, s_foot = 1;
+            else if ((b == kRight || b == kA) && rows)
+                s_zone = kZoneRows, s_row = 0;
+            break;
+        case kZoneRows:
+        {
+            if (!rows)
+            {
+                s_zone = kZonePlates;
+                break;
+            }
+            Opt& o = O(Rows()[size_t(std::clamp(s_row, 0, rows - 1))]);
+            if (b == kUp)
+            {
+                if (s_row > 0)
+                    s_row--;
+                else
+                    s_zone = kZonePlates;
+            }
+            else if (b == kDown)
+            {
+                if (s_row < rows - 1)
+                    s_row++;
+                else
+                    s_zone = kZoneFoot, s_foot = 1;
+            }
+            else if (b == kLeft || b == kRight)
+            {
+                if (o.kind != Kind::Button)
+                    Step(o, b == kLeft ? -1 : 1);
+                else if (b == kLeft)
+                    s_zone = kZonePlates;
+            }
+            else if (b == kA)
+                PressRow(o);
+            else if (b == kB)
+                s_zone = kZonePlates;
+            break;
+        }
+        case kZoneFoot:
+            if (b == kLeft || b == kRight)
+                s_foot = b == kRight ? 1 : 0;
+            else if (b == kUp)
+            {
+                if (rows)
+                    s_zone = kZoneRows, s_row = rows - 1;
+                else
+                    s_zone = kZonePlates;
+            }
+            else if (b == kA)
+                Act(s_foot ? kPlay : kHandheld);
+            else if (b == kB)
+                s_zone = kZonePlates;
+            break;
+        }
+    }
+
+    // ---- The mouse ----
+    void DragTo(ImVec2 m)
+    {
+        Opt& o = O(s_drag);
+        ImVec2 p = s_dragAt.space.Unproject(m, s_dragAt.z);
+        RowGeo g = Geo(s_dragAt.index);
+        float t = std::clamp((p.x - SliderX0(g)) / std::max(1.0f, SliderX1(g) - SliderX0(g)), 0.0f, 1.0f);
+        o.value = o.lo + int(std::lround(t * float(o.hi - o.lo)));
+    }
+    void MouseMove(ImVec2 m)
+    {
+        s_mouseIn = true;
+        if (s_drag)
+        {
+            DragTo(m);
+            return;
+        }
+        s_hover = Pick(m);
+        s_mouseMode = true;
+        if (s_menu.open)
+        {
+            if (s_hover.what == kMenuItem && s_menu.items[size_t(s_hover.index)].first)
+                s_menu.lit = s_hover.index;
+            return;
+        }
+        if (s_hover.what == kRow)
+            s_zone = kZoneRows, s_row = s_hover.index;
+        else if (s_hover.what == kFoot)
+            s_zone = kZoneFoot, s_foot = s_hover.index;
+    }
+    void MouseDown(ImVec2 m)
+    {
+        s_hover = Pick(m);
+        s_mouseMode = true;
+        if (s_menu.open)
+        {
+            if (s_hover.what == kMenuItem)
+            {
+                const int id = s_menu.items[size_t(s_hover.index)].first;
+                if (id)
+                {
+                    Menu menu = s_menu;
+                    s_menu.open = false;
+                    if (menu.done)
+                        menu.done(id);
+                }
+            }
+            else if (s_hover.what != kMenuPanel)
+                s_menu.open = false;   // a click outside it closes it, and does nothing else
+            return;
+        }
+        switch (s_hover.what)
+        {
+        case kPlate:
+            ShowSection(s_hover.index);
+            s_zone = kZonePlates;
+            break;
+        case kRow:
+        {
+            Opt& o = O(Rows()[size_t(s_hover.index)]);
+            s_zone = kZoneRows, s_row = s_hover.index;
+            const RowGeo g = Geo(s_hover.index);
+            const float x = s_hover.flat.x, arrow = 64 * s_k;
+            const bool sides = o.kind == Kind::List || o.kind == Kind::Check;
+            if (o.kind == Kind::Slider)
+            {
+                if (x >= SliderX0(g) - 24 * s_k && x <= SliderX1(g) + 24 * s_k)
+                {
+                    s_drag = o.id, s_dragAt = s_hover;
+                    DragTo(m);
+                }
+            }
+            else if (sides && x >= g.valueX && x < g.valueX + arrow)
+                Step(o, -1);
+            else if (sides && x > g.valueX + g.valueW - arrow)
+                Step(o, 1);
+            else
+                PressRow(o);
+            break;
+        }
+        case kFoot:
+            s_zone = kZoneFoot, s_foot = s_hover.index;
+            Act(s_foot ? kPlay : kHandheld);
+            break;
+        default:
+            break;
+        }
+    }
+    void Wheel(int notches)
+    {
+        if (s_menu.open)
+        {
+            for (int i = 0; i < std::abs(notches); i++)
+                MenuPress(notches > 0 ? launcher_pad::kUp : launcher_pad::kDown);
+            return;
+        }
+        s_scroll -= notches;   // DrawFrame keeps it in range
+    }
+
+    // ---- Drawing ----
+    // An option row: the plate, its label, and the value as the F1 menu shows it.
+    void DrawRow(ImDrawList* dl, const Opt& o, const RowGeo& g, bool lit, ImFont* title, ImFont* text)
+    {
+        const float k = s_k, h = g.hi.y - g.lo.y, ls = 44 * k, vs = 36 * k, u = std::max(1.0f, ImGui::GetFontSize() / 16.0f);
+        Plate(dl, g.lo, ImVec2(g.hi.x, g.hi.y - u), lit, false);
+        const ImU32 ink = !o.enabled ? (lit ? IM_COL32(120, 104, 84, 255) : IM_COL32(150, 138, 122, 255)) : lit ? kInk : kWhite;
+        dl->AddText(title, ls, ImVec2(g.lo.x + 22 * k, g.lo.y + (h - ls) * 0.5f), lit ? kInk : kWhite, o.label.c_str());
+        const float cy = g.lo.y + h * 0.5f + 2 * k;
+        const ImU32 chev = lit ? IM_COL32(110, 80, 54, 255) : IM_COL32(190, 170, 140, 110);
+        switch (o.kind)
+        {
+        case Kind::List:
+        case Kind::Check:
+        {
+            std::string value = o.kind == Kind::Check ? (o.value ? "On" : "Off")
+                              : o.value >= 0 && o.value < int(o.items.size()) ? o.items[size_t(o.value)] : std::string();
+            const float arrow = 64 * k, room = g.valueW - arrow * 2;
+            float size = vs, w = Measure(text, size, value.c_str()).x;
+            if (w > room)   // a long name gets smaller, not cut off
+                size *= room / w, w = room;
+            dl->AddText(text, size, ImVec2(g.valueX + arrow + (room - w) * 0.5f, cy - size * 0.58f), ink, value.c_str());
+            Chevrons(dl, ImVec2(g.valueX + arrow * 0.5f, cy), 16 * k, -1, chev);
+            Chevrons(dl, ImVec2(g.valueX + g.valueW - arrow * 0.5f, cy), 16 * k, 1, chev);
+            break;
+        }
+        case Kind::Slider:
+        {
+            const float x0 = SliderX0(g), x1 = SliderX1(g), x = x0 + (x1 - x0) * float(o.value - o.lo) / float(std::max(1, o.hi - o.lo));
+            dl->AddLine(ImVec2(x0, cy), ImVec2(x1, cy), IM_COL32(20, 14, 10, 200), 5 * u);
+            dl->AddLine(ImVec2(x0, cy + 2 * u), ImVec2(x1, cy + 2 * u), IM_COL32(255, 240, 210, 50), u);
+            dl->AddLine(ImVec2(x0, cy), ImVec2(x, cy), lit ? IM_COL32(150, 106, 60, 255) : kTeal, 3 * u);
+            Node(dl, ImVec2(x, cy), (lit ? 14 : 12) * k, lit);
+            std::string value = std::to_string(o.value) + o.suffix;
+            float w = Measure(text, vs, value.c_str()).x;
+            dl->AddText(text, vs, ImVec2(g.valueX + g.valueW - 10 * k - w, cy - vs * 0.58f), ink, value.c_str());
+            break;
+        }
+        case Kind::Button:
+        {
+            const float bs = 32 * k, tw = Measure(title, bs, o.button.c_str()).x, bh = h * 0.62f, cut = 10 * k;
+            ImVec2 hi(g.hi.x - 16 * k, cy + bh * 0.5f), lo(hi.x - tw - 56 * k, cy - bh * 0.5f);
+            Steel(dl, lo, hi, cut, false);
+            if (lit)
+                dl->AddRect(lo, hi, kOrange, cut * 0.6f, 0, 2.5f * u);
+            ImU32 col = o.enabled ? IM_COL32(240, 239, 236, 255) : IM_COL32(150, 150, 150, 255);
+            dl->AddText(title, bs, ImVec2(lo.x + 28 * k, cy - bs * 0.55f + 2 * k), IM_COL32(8, 8, 8, 200), o.button.c_str());
+            dl->AddText(title, bs, ImVec2(lo.x + 28 * k, cy - bs * 0.55f), col, o.button.c_str());
+            break;
+        }
+        }
+    }
+
+    // The button prompts, right to left from x: the controller's, or the keys.
+    void DrawPrompts(ImDrawList* dl, float x, float y, float fade)
+    {
+        const float k = s_k;
+        const int prompts = Selected(kPrompts);   // 0 automatic, 1 Xbox, 2 PlayStation, 3 keyboard
+        const bool pad = s_padOn && prompts != 3, ps = prompts == 2 || (prompts == 0 && s_padPS);
+        ImFont* font = s_fontBold ? s_fontBold : ImGui::GetFont();
+        const float ts = 30 * k;
+        auto words = [&](const char* text) {
+            x -= Measure(font, ts, text).x;
+            dl->AddText(font, ts, ImVec2(x + 2 * k, y - ts * 0.55f + 2 * k), IM_COL32(0, 0, 0, int(220 * fade)), text);
+            dl->AddText(font, ts, ImVec2(x, y - ts * 0.55f), IM_COL32(255, 255, 255, int(255 * fade)), text);
+            x -= 12 * k;
+        };
+        auto key = [&](const char* text, ImU32 col, bool round) {
+            const float ks = 24 * k, w = Measure(font, ks, text).x, hh = 21 * k, hw = round ? hh : w * 0.5f + 12 * k;
+            ImVec2 c(x - hw, y);
+            if (round)
+                PromptKey(dl, c, hh, text, col);
+            else
+            {
+                dl->AddRectFilled(ImVec2(c.x - hw - 1, y - hh * 0.85f + 2 * k), ImVec2(c.x + hw + 1, y + hh * 0.85f + 2 * k), IM_COL32(0, 0, 0, 160), 8 * k);
+                dl->AddRectFilledMultiColor(ImVec2(c.x - hw, y - hh * 0.85f), ImVec2(c.x + hw, y + hh * 0.85f), IM_COL32(222, 222, 222, 255),
+                                            IM_COL32(222, 222, 222, 255), IM_COL32(136, 136, 136, 255), IM_COL32(136, 136, 136, 255));
+                dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, y - ks * 0.55f), IM_COL32(30, 30, 30, 255), text);
+            }
+            x -= hw * 2 + 8 * k;
+        };
+        const ImU32 grey = IM_COL32(150, 150, 150, 255);
+        if (pad)
+        {
+            words("Play");
+            key(ps ? "Options" : "Start", grey, false);
+            x -= 22 * k;
+            words("Back");
+            key(ps ? "O" : "B", IM_COL32(196, 52, 40, 255), true);
+            x -= 22 * k;
+            words("Select");
+            key(ps ? "X" : "A", ps ? IM_COL32(70, 110, 180, 255) : IM_COL32(96, 186, 36, 255), true);
+            x -= 22 * k;
+            words("Section");
+            key(ps ? "R1" : "RB", grey, false);
+            key(ps ? "L1" : "LB", grey, false);
+        }
+        else
+        {
+            words("Back");
+            key("Esc", grey, false);
+            x -= 22 * k;
+            words("Select");
+            key("Enter", grey, false);
+            x -= 22 * k;
+            words("Section");
+            key("PgDn", grey, false);
+            key("PgUp", grey, false);
+        }
+    }
+
+    void DrawFrame()
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+        const float k = s_k = std::min(H / 1080.0f, W / 1920.0f);
+        s_origin = ImVec2((W - 1920 * k) * 0.5f, (H - 1080 * k) * 0.5f);
+        const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f), ease = 1 - std::exp(-dt * 11);
+        const double now = ImGui::GetTime();
+        if (s_openedAt < 0)
+            s_openedAt = now;
+        const float t = std::clamp(float(now - s_openedAt) / 0.5f, 0.0f, 1.0f), in = 1 - (1 - t) * (1 - t) * (1 - t);
+        const float swing = (1 - in) * 50, fade = in;
+        const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
+        const int count = int(s_sections.size()), rows = int(Rows().size());
+        s_row = std::clamp(s_row, 0, std::max(0, rows - 1));
+        if (s_zone == kZoneRows)
+            s_scroll = std::clamp(s_scroll, s_row - kVisibleRows + 1, s_row);
+        s_scroll = std::clamp(s_scroll, 0, std::max(0, rows - kVisibleRows));
+        const float pitchY = count > 7 ? 728.0f / float(count) : 104.0f;
+        s_hotPlate = s_mouseIn && s_hover.what == kPlate ? s_hover.index : -1;
+
+        // The view leans a little towards what is lit, as if you turned your head; with
+        // the mouse it keeps still, so what the cursor points at stays under it.
+        if (!s_mouseMode)
+        {
+            ImVec2 want = s_zone == kZoneRows ? ImVec2(26, std::clamp((262 + float(s_row - s_scroll) * kPitch + 40 - 550) * 0.07f, -26.0f, 26.0f))
+                        : s_zone == kZoneFoot ? ImVec2(12, 26)
+                                              : ImVec2(-26, std::clamp((200 + float(s_section) * pitchY + 42 - 550) * 0.07f, -26.0f, 26.0f));
+            s_look.x += (want.x - s_look.x) * ease * 0.5f;
+            s_look.y += (want.y - s_look.y) * ease * 0.5f;
+        }
+        s_camC = R(960 + s_look.x, 486 + s_look.y);
+        s_camD = 1250 * k;
+
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
+        DrawCity(ImGui::GetBackgroundDrawList(), k, s_origin, s_look, std::min(1.0f, in * 1.6f + 0.15f));
+        s_hitsNext.clear();
+        auto mapped = [&](int v0, const Space& sp, float z) { MapVerts(dl, v0, dl->VtxBuffer.Size, sp, z, fade); };
+        ImFont* head = s_fontHead ? s_fontHead : ImGui::GetFont();
+        ImFont* bold = s_fontBold ? s_fontBold : ImGui::GetFont();
+        ImFont* title = s_fontTitle ? s_fontTitle : bold;
+        ImFont* text = ImGui::GetFont();
+
+        // ---- Heading: the game's name, an orange rule and the version ----
+        {
+            const char* name = "EAT LEAD";
+            const float ts = 132 * k;
+            ImVec2 at = R(150, 22);
+            dl->AddText(head, ts, ImVec2(at.x, at.y + 8 * k), IM_COL32(10, 8, 6, int(90 * fade)), name);
+            dl->AddText(head, ts, ImVec2(at.x, at.y + 4 * k), IM_COL32(44, 45, 47, int(255 * fade)), name);
+            dl->AddText(head, ts, at, IM_COL32(236, 235, 232, int(255 * fade)), name);
+            ImVec2 rl = R(156, 150), rh = R(716, 154);
+            dl->AddRectFilledMultiColor(rl, rh, Fade(kOrange, fade), IM_COL32(232, 144, 42, 0), IM_COL32(232, 144, 42, 0), Fade(kOrange, fade));
+            ImVec2 st = R(158, 160);
+            Spaced(dl, head, 36 * k, ImVec2(st.x + 2 * k, st.y + 2 * k), IM_COL32(10, 8, 6, int(150 * fade)), "RECOMPILED  " EL_VERSION, 9 * k);
+            Spaced(dl, head, 36 * k, st, Fade(kOrange, fade), "RECOMPILED  " EL_VERSION, 9 * k);
+            DrawPrompts(dl, R(1830, 0).x, R(0, 70).y, fade);
+            // The update check's answer, and where the game files are.
+            const float ss = 26 * k;
+            float y = R(0, 112).y;
+            for (const std::string* line : { &s_updateText, &s_status })
+                if (!line->empty())
+                {
+                    float w = std::min(Measure(text, ss, line->c_str()).x, 1000 * k);
+                    ImVec2 p(R(1830, 0).x - w, y);
+                    dl->PushClipRect(ImVec2(p.x, y), ImVec2(R(1830, 0).x + 1, y + ss * 1.3f), true);
+                    dl->AddText(text, ss, ImVec2(p.x + 2 * k, y + 2 * k), IM_COL32(0, 0, 0, int(200 * fade)), line->c_str());
+                    dl->AddText(text, ss, p, line == &s_updateText ? IM_COL32(240, 160, 60, int(255 * fade)) : IM_COL32(222, 214, 200, int(255 * fade)),
+                                line->c_str());
+                    dl->PopClipRect();
+                    y += ss * 1.3f;
+                }
+        }
+
+        // ---- The options: a gunmetal slab with a dark recess, turned back towards the plates ----
+        const ImVec2 optLo = R(820, 200), optHi = R(1880, 900);
+        const Space optSpace(ImVec2((optLo.x + optHi.x) * 0.5f, (optLo.y + optHi.y) * 0.5f), 300 * k, -16 - swing);
+        {
+            const float cut = 26 * k;
+            const ImVec2 outline[8] = { ImVec2(optLo.x + cut, optLo.y), ImVec2(optHi.x - cut, optLo.y), ImVec2(optHi.x, optLo.y + cut),
+                                        ImVec2(optHi.x, optHi.y - cut), ImVec2(optHi.x - cut, optHi.y), ImVec2(optLo.x + cut, optHi.y),
+                                        ImVec2(optLo.x, optHi.y - cut), ImVec2(optLo.x, optLo.y + cut) };
+            SlabShadow(dl, optSpace, optLo, optHi, 60 * k, fade, 60 * k);
+            SlabSides(dl, optSpace, outline, 8, 60 * k, IM_COL32(84, 86, 90, 255), fade);
+            int v0 = dl->VtxBuffer.Size;
+            Steel(dl, optLo, optHi, cut);
+            ImVec2 lo(optLo.x + 30 * k, optLo.y + 30 * k), hi(optHi.x - 30 * k, optHi.y - 30 * k);
+            dl->AddRectFilled(lo, hi, IM_COL32(12, 10, 9, 236));
+            dl->AddRectFilledMultiColor(lo, ImVec2(hi.x, lo.y + 26 * k), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 0),
+                                        IM_COL32(0, 0, 0, 0));
+            dl->AddRect(lo, hi, IM_COL32(232, 140, 50, 120), 0, 0, 2 * k);
+            dl->AddRect(ImVec2(lo.x - 2 * k, lo.y - 2 * k), ImVec2(hi.x + 2 * k, hi.y + 2 * k), IM_COL32(16, 16, 18, 255), 0, 0, 2 * k);
+            dl->AddLine(ImVec2(lo.x, hi.y + 3 * k), ImVec2(hi.x, hi.y + 3 * k), IM_COL32(220, 222, 226, 110), u);
+            // More options above or below: the game's chevrons at the edge.
+            if (s_scroll + kVisibleRows < rows)
+            {
+                ImVec2 c((lo.x + hi.x) * 0.5f, hi.y - 12 * k);
+                ImVec2 p[3] = { ImVec2(c.x - 14 * k, c.y - 6 * k), ImVec2(c.x, c.y + 6 * k), ImVec2(c.x + 14 * k, c.y - 6 * k) };
+                dl->AddPolyline(p, 3, kOrange, 0, 3 * k);
+            }
+            if (s_scroll > 0)
+            {
+                ImVec2 c((lo.x + hi.x) * 0.5f, lo.y + 12 * k);
+                ImVec2 p[3] = { ImVec2(c.x - 14 * k, c.y + 6 * k), ImVec2(c.x, c.y - 6 * k), ImVec2(c.x + 14 * k, c.y + 6 * k) };
+                dl->AddPolyline(p, 3, kOrange, 0, 3 * k);
+            }
+            mapped(v0, optSpace, 0);
+            s_hitsNext.push_back({ ImRect(optLo, optHi), optSpace, 0, kNothing, -1 });
+        }
+        // The rows; the lit one slides out of the slab towards you, drawn last.
+        {
+            const int litRow = s_zone == kZoneRows ? s_row : -1;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = s_scroll; i < std::min(rows, s_scroll + kVisibleRows); i++)
+                {
+                    const Opt& o = O(Rows()[size_t(i)]);
+                    float& pull = s_rowPull[o.id];
+                    if (pass == 0)
+                        pull += ((i == litRow ? 1.0f : 0.0f) - pull) * ease;
+                    if ((pass == 1) != (i == litRow))
+                        continue;
+                    const float z = -pull * kPullDepth * k;
+                    const RowGeo g = Geo(i);
+                    int v0 = dl->VtxBuffer.Size;
+                    DrawRow(dl, o, g, i == litRow, title, text);
+                    mapped(v0, optSpace, z);
+                    s_hitsNext.push_back({ ImRect(g.lo, g.hi), optSpace, z, kRow, i });
+                }
+        }
+
+        // ---- The sections: brown plates, each its own slab, turned in towards the options ----
+        for (int i = count - 1; i >= 0; i--)   // far ones first
+        {
+            ImVec2 lo = R(260, 200 + float(i) * pitchY), hi(lo.x + 420 * k, lo.y + (pitchY - 20) * k);
+            const bool on = i == s_section, hot = i == s_hotPlate, focus = on && s_zone == kZonePlates && !s_mouseMode;
+            // A drawer: the chosen plate slides out towards you, the one under the cursor a little.
+            float& pull = s_platePull[i & 15];
+            pull += ((on ? 1.0f : hot ? 0.4f : 0.0f) - pull) * ease;
+            Space sp(ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), (320 + float(i) * 10 - pull * 110) * k, 42 + swing - pull * 6);
+            sp.move = ImVec2(-pull * 40 * k, 0);
+            const float h = hi.y - lo.y, step = std::min(h * 0.32f, em * 0.55f), sx = lo.x + (hi.x - lo.x) * 0.66f;
+            const ImVec2 outline[6] = { ImVec2(lo.x, lo.y + step), ImVec2(sx, lo.y + step), ImVec2(sx + step * 1.6f, lo.y),
+                                        ImVec2(hi.x, lo.y), hi, ImVec2(lo.x, hi.y) };
+            SlabShadow(dl, sp, lo, hi, 30 * k, fade, 26 * k);
+            SlabSides(dl, sp, outline, 6, 30 * k, on ? IM_COL32(170, 134, 88, 255) : IM_COL32(62, 41, 30, 255), fade);
+            int v0 = dl->VtxBuffer.Size;
+            PlateFace(dl, lo, hi, on, hot && !on, 1, false);
+            if (focus)
+                dl->AddRect(ImVec2(lo.x - 3 * u, lo.y - 3 * u), ImVec2(hi.x + 3 * u, hi.y + 3 * u), kOrange, 0, 0, 3 * u);
+            const float ts = std::min(34 * k, h * 0.5f);
+            const char* name = s_sections[size_t(i)].name.c_str();
+            ImVec2 at(lo.x + 28 * k, (lo.y + step + hi.y - ts) * 0.5f);
+            if (!on)
+                dl->AddText(bold, ts, ImVec2(at.x, at.y + 2 * k), IM_COL32(10, 6, 4, 190), name);
+            dl->AddText(bold, ts, at, on ? kInk : hot ? IM_COL32_WHITE : kWhite, name);
+            mapped(v0, sp, 0);
+            s_hitsNext.push_back({ ImRect(lo, hi), sp, 0, kPlate, i });
+        }
+
+        // ---- The foot: a dark strip with an orange rule, the handheld preset, the status ----
+        {
+            ImVec2 lo = R(130, 962), hi = R(1820, 1040);
+            ImU32 dark = IM_COL32(12, 10, 8, int(200 * fade)), clear = IM_COL32(12, 10, 8, 0);
+            float fadeW = 120 * k;
+            dl->AddRectFilledMultiColor(lo, ImVec2(lo.x + fadeW, hi.y), clear, dark, dark, clear);
+            dl->AddRectFilled(ImVec2(lo.x + fadeW, lo.y), ImVec2(hi.x - fadeW, hi.y), dark);
+            dl->AddRectFilledMultiColor(ImVec2(hi.x - fadeW, lo.y), hi, dark, clear, clear, dark);
+            ImU32 o = Fade(kOrange, fade), oc = IM_COL32(232, 144, 42, 0);
+            dl->AddRectFilledMultiColor(ImVec2(lo.x, hi.y - 3 * k), ImVec2(lo.x + fadeW, hi.y), oc, o, o, oc);
+            dl->AddRectFilled(ImVec2(lo.x + fadeW, hi.y - 3 * k), ImVec2(hi.x - fadeW, hi.y), o);
+            dl->AddRectFilledMultiColor(ImVec2(hi.x - fadeW, hi.y - 3 * k), hi, o, oc, oc, o);
+
+            // The handheld preset: a small steel plate, as the F1 menu's foot buttons.
+            const char* label = "Handheld preset";
+            const bool lit = s_zone == kZoneFoot && s_foot == 0;
+            const float bs = 28 * k, tw = Measure(title, bs, label).x, cut = 12 * k;
+            ImVec2 blo = R(190, 975), bhi(blo.x + tw + 52 * k, blo.y + 52 * k);
+            if (lit)
+                for (int i = 1; i <= 3; i++)
+                    dl->AddRectFilled(ImVec2(blo.x - i * 2.0f, blo.y - i * 2.0f), ImVec2(bhi.x + i * 2.0f, bhi.y + i * 2.0f), IM_COL32(255, 150, 50, 26), cut);
+            Steel(dl, blo, bhi, cut, false, fade);
+            if (lit)
+                dl->AddRect(blo, bhi, kOrange, cut * 0.6f, 0, 2.5f * u);
+            dl->AddText(title, bs, ImVec2(blo.x + 26 * k, blo.y + (bhi.y - blo.y - bs) * 0.5f + 2 * k), IM_COL32(8, 8, 8, 200), label);
+            dl->AddText(title, bs, ImVec2(blo.x + 26 * k, blo.y + (bhi.y - blo.y - bs) * 0.5f), IM_COL32(240, 239, 236, int(255 * fade)), label);
+            s_hitsNext.push_back({ ImRect(blo, bhi), Space(), 0, kFoot, 0 });
+
+            // What the lit thing does: large and plain, in the middle of the foot.
+            {
+                std::string hint = s_sections[size_t(s_section)].help;
+                if (s_zone == kZoneRows && rows && !O(Rows()[size_t(s_row)]).help.empty())
+                    hint = O(Rows()[size_t(s_row)]).help;
+                else if (s_zone == kZoneFoot)
+                    hint = s_foot ? "Saves your settings and starts Eat Lead."
+                                  : "For handheld PCs (Ryzen Z1 Extreme and similar): 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, "
+                                    "shaders built before play.";
+                const float left = bhi.x + 40 * k, wrap = R(1480, 0).x - left;
+                float ts = 34 * k;
+                ImVec2 m = Measure(text, ts, hint.c_str(), wrap);
+                if (m.y > ts * 2.4f)   // three lines: a little smaller, to keep it in the strip
+                    ts = 29 * k, m = Measure(text, ts, hint.c_str(), wrap);
+                ImVec2 at(left, (lo.y + hi.y - m.y) * 0.5f);
+                dl->AddText(text, ts, ImVec2(at.x + 2 * k, at.y + 2 * k), IM_COL32(0, 0, 0, int(220 * fade)), hint.c_str(), nullptr, wrap);
+                dl->AddText(text, ts, at, IM_COL32(244, 238, 226, int(255 * fade)), hint.c_str(), nullptr, wrap);
+            }
+        }
+
+        // ---- Play: an orange slab standing out of the foot ----
+        {
+            const bool lit = s_zone == kZoneFoot && s_foot == 1;
+            float& pull = s_footPull[1];
+            pull += ((lit ? 1.0f : 0.0f) - pull) * ease;
+            const ImVec2 lo = R(1500, 930), hi = R(1830, 1050);
+            Space sp(ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), (180 - pull * 70) * k, -24 - swing * 0.5f - pull * 4);
+            sp.move = ImVec2(-pull * 16 * k, -pull * 6 * k);
+            const float cut = 22 * k;
+            const ImVec2 outline[8] = { ImVec2(lo.x + cut, lo.y), ImVec2(hi.x - cut, lo.y), ImVec2(hi.x, lo.y + cut), ImVec2(hi.x, hi.y - cut),
+                                        ImVec2(hi.x - cut, hi.y), ImVec2(lo.x + cut, hi.y), ImVec2(lo.x, hi.y - cut), ImVec2(lo.x, lo.y + cut) };
+            const bool can = s_canPlay;
+            SlabShadow(dl, sp, lo, hi, 40 * k, fade, 34 * k);
+            SlabSides(dl, sp, outline, 8, 40 * k, can ? IM_COL32(150, 70, 20, 255) : IM_COL32(70, 70, 72, 255), fade);
+            int v0 = dl->VtxBuffer.Size;
+            if (lit && can)   // it glows, as the game's lit buttons
+                for (int i = 1; i <= 4; i++)
+                    dl->AddRectFilled(ImVec2(lo.x - i * 4 * k, lo.y - i * 4 * k), ImVec2(hi.x + i * 4 * k, hi.y + i * 4 * k),
+                                      IM_COL32(255, 160, 60, int(22 * (0.75f + 0.25f * std::sin(float(now) * 3.2f)))), cut);
+            int f0 = dl->VtxBuffer.Size;
+            dl->AddConvexPolyFilled(outline, 8, IM_COL32_WHITE);
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, f0, dl->VtxBuffer.Size, lo, ImVec2(lo.x, hi.y),
+                                                          can ? (lit ? IM_COL32(255, 178, 74, 255) : IM_COL32(240, 150, 48, 255)) : IM_COL32(120, 120, 124, 255),
+                                                          can ? (lit ? IM_COL32(214, 104, 30, 255) : IM_COL32(190, 86, 24, 255)) : IM_COL32(70, 70, 74, 255));
+            dl->AddPolyline(outline, 8, IM_COL32(40, 18, 6, 255), ImDrawFlags_Closed, 2 * u);
+            dl->AddLine(ImVec2(lo.x + cut, lo.y + 2 * u), ImVec2(hi.x - cut, lo.y + 2 * u), IM_COL32(255, 236, 200, 170), 2 * u);
+            if (lit)
+                dl->AddPolyline(outline, 8, IM_COL32(255, 244, 220, 255), ImDrawFlags_Closed, 3 * u);
+            const char* word = "PLAY";
+            const float ps = 92 * k, pw = Measure(head, ps, word).x;
+            ImVec2 at((lo.x + hi.x - pw) * 0.5f, (lo.y + hi.y - ps) * 0.5f + 6 * k);
+            dl->AddText(head, ps, ImVec2(at.x, at.y + 4 * k), IM_COL32(60, 24, 6, 200), word);
+            dl->AddText(head, ps, at, can ? IM_COL32(255, 250, 240, 255) : IM_COL32(190, 190, 190, 255), word);
+            mapped(v0, sp, 0);
+            s_hitsNext.push_back({ ImRect(lo, hi), sp, 0, kFoot, 1 });
+        }
+
+        // ---- A list in front of it all: a row's choices, or a button's menu ----
+        if (s_menu.open)
+        {
+            const bool row = std::find(Rows().begin(), Rows().end(), s_menu.owner) != Rows().end();
+            int ownerRow = 0;
+            for (int i = 0; i < rows; i++)
+                if (Rows()[size_t(i)] == s_menu.owner)
+                    ownerRow = i;
+            const RowGeo g = Geo(ownerRow);
+            ImVec2 anchor = row ? optSpace.Project(ImVec2(g.valueX + g.valueW * 0.5f, g.hi.y), -s_rowPull[s_menu.owner] * kPullDepth * k) : R(1350, 500);
+            const float is = 28 * k, ih = 50 * k, pad = 22 * k;
+            float w = 360 * k;
+            for (auto& [id, label] : s_menu.items)
+                w = std::max(w, Measure(text, is, label.c_str()).x + 80 * k);
+            float hgt = 0;
+            for (auto& [id, label] : s_menu.items)
+                hgt += id ? ih : 16 * k;
+            hgt += pad * 2;
+            ImVec2 lo(anchor.x - w * 0.5f, anchor.y + 6 * k);
+            if (lo.y + hgt > H - 10 * k)
+                lo.y = std::max(10 * k, anchor.y - hgt - g.hi.y + g.lo.y - 12 * k);
+            lo.x = std::clamp(lo.x, 10 * k, W - w - 10 * k);
+            ImVec2 hi(lo.x + w, lo.y + hgt);
+            dl->AddRectFilled(ImVec2(lo.x + 10 * k, lo.y + 14 * k), ImVec2(hi.x + 14 * k, hi.y + 18 * k), IM_COL32(0, 0, 0, 110), 12 * k);
+            Steel(dl, lo, hi, 16 * k, false);
+            ImVec2 ilo(lo.x + 12 * k, lo.y + 12 * k), ihi(hi.x - 12 * k, hi.y - 12 * k);
+            dl->AddRectFilled(ilo, ihi, IM_COL32(14, 12, 10, 240));
+            dl->AddRect(ilo, ihi, IM_COL32(232, 140, 50, 140), 0, 0, 2 * k);
+            s_hitsNext.push_back({ ImRect(lo, hi), Space(), 0, kMenuPanel, -1 });
+            float y = lo.y + pad;
+            for (int i = 0; i < int(s_menu.items.size()); i++)
+            {
+                const auto& [id, label] = s_menu.items[size_t(i)];
+                if (!id)
+                {
+                    dl->AddLine(ImVec2(ilo.x + 16 * k, y + 8 * k), ImVec2(ihi.x - 16 * k, y + 8 * k), IM_COL32(120, 100, 80, 160), 2 * k);
+                    y += 16 * k;
+                    continue;
+                }
+                ImVec2 rlo(ilo.x + 6 * k, y), rhi(ihi.x - 6 * k, y + ih - 4 * k);
+                const bool on = i == s_menu.lit;
+                if (on)
+                    PlateFace(dl, rlo, rhi, true, false, 1, false);
+                dl->AddText(text, is, ImVec2(rlo.x + 20 * k, y + (ih - 4 * k - is) * 0.5f), on ? kInk : kWhite, label.c_str());
+                s_hitsNext.push_back({ ImRect(rlo, rhi), Space(), 0, kMenuItem, i });
+                y += ih;
+            }
+        }
+        std::swap(s_hits, s_hitsNext);
+    }
+
+    // ---- What the buttons do ----
+    void Activate(int id)
+    {
+        switch (id)
+        {
+        case kPlay:
+            if (s_canPlay)
+                Play();
+            break;
+        case kHandheld:
+            // Handheld PCs (Ryzen Z1 Extreme class): 720p + FSR, FXAA, 40 FPS, shaders built first.
+            SetValue(kResolution, 0);
+            SetValue(kFilter, 2);
+            SetValue(kAntialiasing, 1);
+            for (size_t i = 0; i < s_fpsValues.size(); i++)
+                if (s_fpsValues[i] == 40)
+                    SetValue(kFps, int(i));
+            SetValue(kAsyncShaders, 1);
+            SetValue(kShaderPreload, 1);
+            SetValue(kShaderCache, 1);
+            SetValue(kVsync, 1);   // even frame pacing on 120 Hz screens
+            s_ini.Set("gpu_wait", 1);
+            SaveSettings();
+            MessageBoxW(s_window, L"Handheld settings applied: 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on "
+                        L"(even frame pacing on 120 Hz screens), shaders built before play.",
+                        L"Handheld preset", MB_OK | MB_ICONINFORMATION);
+            break;
+        case kSaves:
+            OpenMenu(kSaves, { { kMenuOpenSaves, "Open the saves folder" },
+                               { 0, "" },
+                               { kMenuBackup, "Back up saves and achievements..." },
+                               { kMenuImportZip, "Import saves from a backup (.zip)..." },
+                               { kMenuImportFolder, "Import saves from a folder (Xenia, another PC)..." } },
+                     0, [](int pick) { Act(pick); });
+            break;
+        case kClearShaders:
+            OpenMenu(kClearShaders, { { kMenuFreeSpace, "Free up disk space..." }, { kMenuClearShaders, "Clear the shader cache..." } }, 0,
+                     [](int pick) { Act(pick); });
+            break;
+        case kMenuOpenSaves: OpenSaves(); break;
+        case kMenuBackup: BackupSaves(); break;
+        case kMenuImportZip: ImportSaves(true); break;
+        case kMenuImportFolder: ImportSaves(false); break;
+        case kMenuFreeSpace: FreeSpace(); break;
+        case kMenuClearShaders: ClearShaders(); break;
+        case kKeyboard: OpenKeys(); break;
+        case kCheckUpdates:
+            if (O(kCheckUpdates).enabled)
+                CheckForUpdates();
+            break;
+        case kReportBug: ReportBug(); break;
+        case kPadTest: OpenPadTest(); break;
+        case kAchievements: OpenAchievements(); break;
+        }
+    }
+    void RunActions()
+    {
+        std::vector<int> todo;
+        todo.swap(s_actions);
+        for (int id : todo)
+            Activate(id);
+    }
+
+    // The controller (pad.h): presses come straight to the menu.
     void StartPad()
     {
         launcher_pad::Host pad;
         pad.window = s_window;
         pad.testText = kPadText;
-        pad.tabEnter = VK_RIGHT;
-        pad.lit = [] { return el::ui::s_lit; };
-        pad.tab = [] { return Item(kTabFirst + s_section); };
-        pad.section = [](int by) {
-            const int count = int(s_sections.size());
-            ShowSection((s_section + by + count) % count);
-            SetFocus(Item(kTabFirst + s_section));
-        };
-        pad.play = [] {
-            if (IsWindowEnabled(Item(kPlay)))
-                PostMessageW(s_window, WM_COMMAND, kPlay, 0);
-        };
-        pad.menuAt = [] {
-            HWND row = GetFocus();
-            const bool ours = row && GetParent(row) == s_window;
-            el::ui::RowData* d = ours ? el::ui::Data(row) : nullptr;
-            return d && d->kind == el::ui::Kind::List ? d->value : 0;
-        };
-        pad.changed = [](bool connected, bool playstation) {
-            s_padGuide = launcher_pad::Guide(connected, playstation);
-            UpdateStatus();
-        };
+        pad.press = [](uint32_t b) { MenuPress(b); };
+        pad.lit = [] { return HWND(nullptr); };
+        pad.tab = [] { return HWND(nullptr); };
+        pad.section = [](int) {};
+        pad.play = [] {};
+        pad.menuAt = [] { return 0; };
+        pad.changed = [](bool connected, bool playstation) { s_padOn = connected, s_padPS = playstation; };
         launcher_pad::Start(std::move(pad));
     }
 
@@ -1533,85 +2211,76 @@ namespace
     {
         switch (msg)
         {
-        case WM_COMMAND:
-            switch (LOWORD(wp))
+        case WM_MOUSEMOVE:
+            if (!s_mouseIn)
             {
-            case kPlay: Play(); return 0;
-            case kTabFirst ... kTabFirst + 15: ShowSection(LOWORD(wp) - kTabFirst); return 0;
-            case kHandheld:
-                // Handheld PCs (Ryzen Z1 Extreme class): 720p + FSR, FXAA, 40 FPS, shaders built first.
-                SendMessageW(Item(kResolution), CB_SETCURSEL, 0, 0);
-                SendMessageW(Item(kFilter), CB_SETCURSEL, 2, 0);
-                SendMessageW(Item(kAntialiasing), CB_SETCURSEL, 1, 0);
-                for (size_t i = 0; i < s_fpsValues.size(); i++)
-                    if (s_fpsValues[i] == 40)
-                        SendMessageW(Item(kFps), CB_SETCURSEL, WPARAM(i), 0);
-                SendMessageW(Item(kAsyncShaders), BM_SETCHECK, BST_CHECKED, 0);
-                SendMessageW(Item(kShaderPreload), BM_SETCHECK, BST_CHECKED, 0);
-                SendMessageW(Item(kShaderCache), BM_SETCHECK, BST_CHECKED, 0);
-                SendMessageW(Item(kVsync), BM_SETCHECK, BST_CHECKED, 0);   // even frame pacing on 120 Hz screens
-                s_ini.Set("gpu_wait", 1);
-                SaveSettings();
-                MessageBoxW(s_window, L"Handheld settings applied: 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on "
-                            L"(even frame pacing on 120 Hz screens), shaders built before play.",
-                            L"Handheld preset", MB_OK | MB_ICONINFORMATION);
-                return 0;
-            case kSaves:
-                switch (ButtonMenu(kSaves, { { kMenuOpenSaves, L"Open the saves folder" },
-                                             { 0, nullptr },
-                                             { kMenuBackup, L"Back up saves and achievements..." },
-                                             { kMenuImportZip, L"Import saves from a backup (.zip)..." },
-                                             { kMenuImportFolder, L"Import saves from a folder (Xenia, another PC)..." } }))
-                {
-                case kMenuOpenSaves: OpenSaves(); break;
-                case kMenuBackup: BackupSaves(); break;
-                case kMenuImportZip: ImportSaves(true); break;
-                case kMenuImportFolder: ImportSaves(false); break;
-                }
-                return 0;
-            case kClearShaders:
-                switch (ButtonMenu(kClearShaders, { { kMenuFreeSpace, L"Free up disk space..." },
-                                                    { kMenuClearShaders, L"Clear the shader cache..." } }))
-                {
-                case kMenuFreeSpace: FreeSpace(); break;
-                case kMenuClearShaders: ClearShaders(); break;
-                }
-                return 0;
-            case kKeyboard: OpenKeys(); return 0;
-            case kCheckUpdates: CheckForUpdates(); return 0;
-            case kReportBug: ReportBug(); return 0;
-            case kPadTest: OpenPadTest(); return 0;
-            case kAchievements: OpenAchievements(); return 0;
-            case IDCANCEL: DestroyWindow(hwnd); return 0;
+                TRACKMOUSEEVENT track{ sizeof(track), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&track);
             }
-            break;
-        case WM_MEASUREITEM:
-        case WM_DRAWITEM:
-            if (el::ui::MenuMessage(msg, lp))
-                return TRUE;
-            break;
-        case WM_ERASEBKGND: return 1;
-        case WM_PAINT:
+            MouseMove(ImVec2(float(GET_X_LPARAM(lp)), float(GET_Y_LPARAM(lp))));
+            return 0;
+        case WM_MOUSELEAVE:
+            s_mouseIn = false;
+            if (!s_drag)
+                s_hover = {};
+            return 0;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+            SetCapture(hwnd);
+            MouseDown(ImVec2(float(GET_X_LPARAM(lp)), float(GET_Y_LPARAM(lp))));
+            return 0;
+        case WM_LBUTTONUP:
+            s_drag = 0;
+            ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:
+            s_drag = 0;
+            return 0;
+        case WM_RBUTTONDOWN:   // right-click: back, as B
+            MenuPress(launcher_pad::kB);
+            return 0;
+        case WM_MOUSEWHEEL:
+            Wheel(GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
+            return 0;
+        case WM_KEYDOWN:
         {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(hwnd, &ps);
-            if (el::ui::s_wall)
-                BitBlt(dc, 0, 0, el::ui::s_wall->w, el::ui::s_wall->h, el::ui::s_wall->dc, 0, 0, SRCCOPY);
-            EndPaint(hwnd, &ps);
+            using namespace launcher_pad;
+            const bool shift = GetKeyState(VK_SHIFT) & 0x8000;
+            uint32_t b = 0;
+            switch (wp)
+            {
+            case VK_UP: b = kUp; break;
+            case VK_DOWN: b = kDown; break;
+            case VK_LEFT: b = kLeft; break;
+            case VK_RIGHT: b = kRight; break;
+            case VK_RETURN:
+            case VK_SPACE: b = kA; break;
+            case VK_ESCAPE:
+            case VK_BACK: b = kB; break;
+            case VK_PRIOR: b = kLB; break;
+            case VK_NEXT: b = kRB; break;
+            case VK_TAB:   // between the plates, the options and the foot
+                s_mouseMode = false;
+                s_menu.open = false;
+                s_zone = (s_zone + (shift ? 2 : 1)) % 3;
+                if (s_zone == kZoneRows && Rows().empty())
+                    s_zone = (s_zone + (shift ? 2 : 1)) % 3;
+                return 0;
+            }
+            if (b)
+                MenuPress(b);
             return 0;
         }
         case kUpdateResult:
         {
             std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(lp));
-            SetWindowTextW(Item(kUpdateText), text->c_str());
-            EnableWindow(Item(kCheckUpdates), TRUE);
+            s_updateText = Utf8(*text);
+            O(kCheckUpdates).enabled = true;
             if (s_updateAvailable)
-                {
-                el::ui::Data(Item(kCheckUpdates))->button = L"Update now";
-                InvalidateRect(Item(kCheckUpdates), nullptr, FALSE);
-            }
+                O(kCheckUpdates).button = "Update now";
             return 0;
         }
+        case WM_ERASEBKGND: return 1;
         case WM_CLOSE:
             SaveSettings();   // keep changes even without playing
             DestroyWindow(hwnd);
@@ -1621,6 +2290,34 @@ namespace
             return 0;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+
+    // The menus' fonts, from the fonts folder next to the launcher (assets/fonts: SIL Open
+    // Font License); Windows' own if they are missing. Sized for this window.
+    void LoadFonts(float k)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        wchar_t windows[MAX_PATH] = L"C:\\Windows";
+        GetWindowsDirectoryW(windows, MAX_PATH);
+        const fs::path fonts = s_dir / "fonts", system = fs::path(windows) / "Fonts";
+        static const ImWchar kRanges[] = { 0x0020, 0x00FF, 0x0152, 0x0153, 0x2013, 0x2026, 0x2190, 0x2193, 0 };
+        auto add = [&](const fs::path& file, const fs::path& fallback, float px) -> ImFont* {
+            const fs::path& use = fs::exists(file) ? file : fallback;
+            if (!fs::exists(use))
+                return nullptr;
+            ImFontConfig cfg;
+            cfg.OversampleH = 2;
+            cfg.OversampleV = 1;
+            return io.Fonts->AddFontFromFileTTF(use.string().c_str(), std::max(8.0f, px), &cfg, kRanges);
+        };
+        // The first is the default: its size is the "em" the shared drawing scales by.
+        ImFont* regular = add(fonts / "SairaSemiCondensed-Medium.ttf", system / "segoeui.ttf", 32 * k);
+        s_fontRegular = regular;
+        s_fontBold = add(fonts / "SairaSemiCondensed-SemiBold.ttf", system / "segoeuib.ttf", 40 * k);
+        s_fontTitle = add(fonts / "SairaSemiCondensed-SemiBold.ttf", system / "segoeuib.ttf", 64 * k);
+        s_fontHead = add(fonts / "Teko-SemiBold.ttf", system / "segoeuib.ttf", 150 * k);
+        if (regular)
+            io.FontDefault = regular;
     }
 }
 
@@ -1658,6 +2355,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     s_font = screen.font;
 
     WNDCLASSEXW wc{ sizeof(wc) };
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -1666,21 +2364,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
     WNDCLASSEXW kc = wc;
+    kc.style = 0;
     kc.lpfnWndProc = KeysProc;
     kc.lpszClassName = L"EatLeadLauncherKeys";
     RegisterClassExW(&kc);
-    WNDCLASSEXW tc = wc;
+    WNDCLASSEXW tc = kc;
     tc.lpfnWndProc = ToolProc;
     tc.lpszClassName = L"EatLeadLauncherTool";
     RegisterClassExW(&tc);
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    el::ui::Register(instance);
-    // 1080 x 608 at 100%; smaller on screens too short for it.
-    el::ui::s_k = float(std::min({ 0.5625 * screen.scale, screen.h / 1080.0, screen.w / 1920.0 }));
-    PaintBackground();
-    RECT rc{ 0, 0, el::ui::K(1920), el::ui::K(1080) };
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+    // 1440 x 810 at 100%; smaller on screens too small for it.
+    const float k = float(std::min({ 0.75 * screen.scale, screen.h / 1080.0, screen.w / 1920.0 }));
+    RECT rc{ 0, 0, LONG(std::lround(1920 * k)), LONG(std::lround(1080 * k)) };
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&rc, style, FALSE);
     int w = rc.right - rc.left, h = rc.bottom - rc.top;
     std::wstring title = L"Eat Lead Recompiled " + std::wstring(EL_VERSION, EL_VERSION + std::strlen(EL_VERSION));
@@ -1689,47 +2386,85 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                                nullptr, nullptr, instance, nullptr);
     el::theme::DarkTitleBar(s_window);
     s_parent = s_window;
+    if (!el::gpu_window::Start(s_window))
+    {
+        MessageBoxW(s_window, L"The launcher needs Direct3D 11, which isn't working on this PC. "
+                    L"Settings are in eatlead.ini next to it; EatLeadRecomp.exe starts the game.",
+                    L"Eat Lead Launcher", MB_ICONERROR);
+        return 1;
+    }
+    LoadFonts(k);
     BuildControls();
     if (!firstStartNote.empty())
-        SetWindowTextW(Item(kUpdateText), firstStartNote.c_str());
-    ShowWindow(s_window, show);
-    SetFocus(Item(kPlay));
+        s_updateText = Utf8(firstStartNote);
 
-    // --snapshot <file.png>: save a picture of the window and exit (CI checks the look).
+    // --snapshot <file.png> [section] [row]: save a picture of the menu and exit (CI checks the look).
     {
         int argc = 0;
         wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         for (int i = 1; argv && i + 1 < argc; i++)
             if (!wcscmp(argv[i], L"--snapshot"))
             {
-                if (i + 2 < argc)   // --snapshot <file.png> <section>
-                    ShowSection(_wtoi(argv[i + 2]));
-                if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < s_sections[size_t(s_section)].rows.size())   // ... <chosen row>
-                    el::ui::Light(s_sections[size_t(s_section)].rows[size_t(_wtoi(argv[i + 3]))]);
-                UpdateWindow(s_window);
-                MSG pending;
-                for (int n = 0; n < 50 && PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE); n++)
+                if (i + 2 < argc)
+                    ShowSection(_wtoi(argv[i + 2])), s_zone = kZonePlates;
+                if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < Rows().size())
+                    s_zone = kZoneRows, s_row = _wtoi(argv[i + 3]);
+                // Off every screen: a check, not something to show.
+                SetWindowPos(s_window, HWND_BOTTOM, GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 200, 0, 0, 0,
+                             SWP_NOSIZE | SWP_NOACTIVATE);
+                ShowWindow(s_window, SW_SHOWNOACTIVATE);
+                std::vector<uint8_t> rgba;
+                int pw = 0, ph = 0;
+                for (int n = 0; n < 45; n++)   // let it swing in and the drawers settle
                 {
-                    TranslateMessage(&pending);
-                    DispatchMessageW(&pending);
+                    MSG pending;
+                    while (PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE))
+                        DispatchMessageW(&pending);
+                    el::gpu_window::NewFrame();
+                    DrawFrame();
+                    if (n < 44)
+                        el::gpu_window::Present();
                 }
-                int code = el::theme::SaveSnapshot(s_window, argv[i + 1]) ? 0 : 1;
+                bool ok = el::gpu_window::ReadBack(pw, ph, rgba) &&
+                          stbi_write_png(fs::path(argv[i + 1]).string().c_str(), pw, ph, 4, rgba.data(), pw * 4);
                 LocalFree(argv);
-                return code;
+                el::gpu_window::Stop();
+                return ok ? 0 : 1;
             }
         LocalFree(argv);
     }
 
+    ShowWindow(s_window, show);
     StartPad();
-    MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0))
+    for (bool done = false; !done;)
     {
-        if (!(s_keysWindow && IsDialogMessageW(s_keysWindow, &msg)) && !IsDialogMessageW(s_window, &msg))
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
         {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+            if (msg.message == WM_QUIT)
+            {
+                done = true;
+                break;
+            }
+            if (!(s_keysWindow && IsDialogMessageW(s_keysWindow, &msg)))
+            {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
         }
+        if (done || !IsWindow(s_window))
+            break;
+        if (IsIconic(s_window))
+        {
+            WaitMessage();
+            continue;
+        }
+        el::gpu_window::NewFrame();
+        DrawFrame();
+        el::gpu_window::Present();
+        RunActions();
     }
     launcher_pad::Stop();
+    el::gpu_window::Stop();
     return 0;
 }

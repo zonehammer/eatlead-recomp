@@ -5,8 +5,8 @@
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
 // WM_CTLCOLOR*, buttons, checkboxes and sliders drawn here through NM_CUSTOMDRAW,
-// combo boxes in Windows' own dark style. The launcher's main window is drawn by
-// menu_ui.h. Nothing here comes from the game.
+// combo boxes in Windows' own dark style, for the launcher's smaller windows (the main
+// one is drawn on the GPU, gpu_window.h). Nothing here comes from the game.
 #pragma once
 
 #include <windows.h>

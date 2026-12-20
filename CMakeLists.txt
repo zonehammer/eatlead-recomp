@@ -191,17 +191,19 @@ include(cmake/sdl.cmake)
 # ---------------------------------------------------------------------------
 if(WIN32)
     enable_language(RC)
-    add_executable(EatLeadLauncher WIN32 launcher/launcher.cpp launcher/launcher.rc)
+    # Drawn on the GPU (Direct3D 11) with Dear ImGui, the same drawing as the F1 menu.
+    set(EL_IMGUI ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party/imgui)
+    add_executable(EatLeadLauncher WIN32 launcher/launcher.cpp launcher/launcher.rc
+                   ${EL_IMGUI}/imgui.cpp ${EL_IMGUI}/imgui_draw.cpp ${EL_IMGUI}/imgui_tables.cpp ${EL_IMGUI}/imgui_widgets.cpp
+                   ${EL_IMGUI}/backends/imgui_impl_dx11.cpp ${EL_IMGUI}/backends/imgui_impl_win32.cpp)
     set_target_properties(EatLeadLauncher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/runtime)
     target_compile_definitions(EatLeadLauncher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
-    target_include_directories(EatLeadLauncher PRIVATE ${EL_VERSION_INCLUDE} ${CMAKE_SOURCE_DIR}/runtime/src)
-    # The launcher's banner (the project's own art, not the game's) goes next to it, if there is one.
-    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher_banner.jpg)
+    target_include_directories(EatLeadLauncher PRIVATE ${EL_VERSION_INCLUDE} ${CMAKE_SOURCE_DIR}/runtime/src
+                               ${CMAKE_SOURCE_DIR}/thirdparty/xenia ${EL_IMGUI})
+    # The menus' fonts (assets/fonts, SIL Open Font License, with their licences).
     add_custom_command(TARGET EatLeadLauncher POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher_banner.jpg
-                $<TARGET_FILE_DIR:EatLeadLauncher>/launcher_banner.jpg)
-    endif()
-    target_link_libraries(EatLeadLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi gdiplus)
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts $<TARGET_FILE_DIR:EatLeadLauncher>/fonts)
+    target_link_libraries(EatLeadLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi d3d11 d3dcompiler dwmapi gdiplus)
     if(EL_HAVE_SDL)   # controllers in the launcher, as in the game
         target_link_libraries(EatLeadLauncher PRIVATE SDL2::SDL2-static)
         target_compile_definitions(EatLeadLauncher PRIVATE LAUNCHER_HAVE_SDL=1)
