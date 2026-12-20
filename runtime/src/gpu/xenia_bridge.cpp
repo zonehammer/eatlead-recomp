@@ -402,7 +402,7 @@ namespace
     constexpr float kOverlayFontPx = 32.0f;
     ImFont* s_fontRegular = nullptr;
     ImFont* s_fontBold = nullptr;
-    ImFont* s_fontTitle = nullptr;   // headings and labels (DIN, close to the game's own)
+    ImFont* s_fontTitle = nullptr;   // headings and labels (Segoe UI Semibold, close to the game's own)
     void LoadOverlayFonts(ImGuiIO& io)
     {
         static const char* kRegular[] = {
@@ -437,8 +437,10 @@ namespace
         s_fontBold = load(kBold, sizeof(kBold) / sizeof(kBold[0]));
         if (!s_fontBold)
             s_fontBold = s_fontRegular;
-        static const char* kTitle[] = { "C:\\Windows\\Fonts\\bahnschrift.ttf" };
-        s_fontTitle = load(kTitle, 1, 2);
+        static const char* kTitle[] = { "C:\\Windows\\Fonts\\seguisb.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf",
+                                        "/usr/share/fonts/google-noto/NotoSans-SemiBold.ttf",
+                                        "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf" };
+        s_fontTitle = load(kTitle, sizeof(kTitle) / sizeof(kTitle[0]), 2);
         if (!s_fontTitle)
             s_fontTitle = s_fontBold;
         el::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
@@ -1082,18 +1084,18 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
             ImVec4* c = st.Colors;
-            // The game's menus: charcoal, teal light and white text; orange only to quit.
+            // The game's menus: worn steel frames, brown plates, cream text, a lit cream plate.
             auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-            const ImVec4 bg = rgb(12, 14, 15, 0.97f), panel = rgb(30, 42, 46), panelHi = rgb(24, 84, 90),
-                         accent = rgb(38, 190, 204), accentHi = rgb(128, 236, 240), text = rgb(228, 238, 244),
-                         dim = rgb(144, 168, 182),   // as launcher/theme.h
-                         deep = rgb(10, 88, 102);    // dark teal: light text stays readable on it
+            const ImVec4 bg = rgb(40, 30, 24, 0.98f), panel = rgb(74, 52, 39), panelHi = rgb(112, 82, 60),
+                         accent = rgb(226, 190, 128), accentHi = rgb(255, 238, 200), text = rgb(239, 233, 221),
+                         dim = rgb(163, 154, 140),   // as launcher/theme.h
+                         deep = rgb(150, 112, 76);   // pressed: light text stays readable on it
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = rgb(26, 30, 32, 0.98f);
-            c[ImGuiCol_Border] = rgb(38, 190, 204, 0.55f);
+            c[ImGuiCol_PopupBg] = rgb(46, 34, 27, 0.98f);
+            c[ImGuiCol_Border] = rgb(190, 178, 160, 0.8f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
             c[ImGuiCol_FrameBgActive] = panelHi;
@@ -1109,7 +1111,7 @@ namespace
             c[ImGuiCol_Header] = panel;
             c[ImGuiCol_HeaderHovered] = panelHi;
             c[ImGuiCol_HeaderActive] = deep;
-            c[ImGuiCol_Separator] = rgb(38, 68, 84);
+            c[ImGuiCol_Separator] = rgb(110, 92, 74);
             c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
             c[ImGuiCol_TabHovered] = panelHi;
             c[ImGuiCol_TabActive] = deep;
@@ -1125,9 +1127,12 @@ namespace
             st.ScaleAllSizes(scale / 1.5f);
         }
 
-        // ---- Drawing in the style of the game's Campaign screen ----
-        static constexpr ImU32 kTeal = IM_COL32(38, 210, 214, 255), kTealLit = IM_COL32(150, 246, 244, 255),
-                               kWhite = IM_COL32(236, 240, 241, 255), kGrey = IM_COL32(176, 182, 184, 255);
+        // ---- Drawing in the style of the game's own menus (main menu, Select Difficulty, pop-ups) ----
+        // kTeal / kTealLit keep their names from the template; here they are the warm gold of the
+        // game's lit plates.
+        static constexpr ImU32 kTeal = IM_COL32(226, 190, 128, 255), kTealLit = IM_COL32(255, 238, 200, 255),
+                               kWhite = IM_COL32(239, 233, 221, 255), kGrey = IM_COL32(176, 166, 150, 255),
+                               kInk = IM_COL32(58, 52, 48, 255);   // text on a lit (cream) plate
         static ImU32 Fade(ImU32 c, float a)
         {
             return (c & ~IM_COL32_A_MASK) | (ImU32(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.0f, 1.0f)) << IM_COL32_A_SHIFT);
@@ -1168,14 +1173,96 @@ namespace
                 dl->AddPolyline(p, 3, col, 0, std::max(1.5f, s * 0.26f));
             }
         }
+        // A rivet: a small domed steel button.
+        static void Rivet(ImDrawList* dl, ImVec2 c, float r)
+        {
+            dl->AddCircleFilled(ImVec2(c.x, c.y + r * 0.35f), r * 1.1f, IM_COL32(20, 16, 12, 150), 16);
+            dl->AddCircleFilled(c, r, IM_COL32(126, 118, 106, 255), 16);
+            dl->AddCircleFilled(ImVec2(c.x - r * 0.25f, c.y - r * 0.25f), r * 0.55f, IM_COL32(214, 206, 192, 255), 16);
+            dl->AddCircle(c, r, IM_COL32(52, 46, 40, 255), 16, std::max(1.0f, r * 0.25f));
+        }
+        // The slider's knob: a rivet, lit when its row is.
         static void Node(ImDrawList* dl, ImVec2 c, float r, bool lit)
         {
             if (lit)
                 for (int i = 3; i > 0; i--)
-                    dl->AddCircleFilled(c, r * (1 + i * 0.45f), Fade(kTeal, 0.14f), 32);
-            dl->AddCircleFilled(c, r, IM_COL32(14, 60, 62, 255), 32);
-            dl->AddCircleFilled(c, r * 0.62f, kTealLit, 32);
-            dl->AddCircle(c, r, kTeal, 32, std::max(1.0f, r * 0.2f));
+                    dl->AddCircleFilled(c, r * (1 + i * 0.4f), Fade(kTealLit, 0.12f), 32);
+            Rivet(dl, c, r);
+        }
+        // Worn steel, as the frames of the game's menus: a brushed gradient, a lit top edge, a dark
+        // lower one, cut corners and a rivet in each.
+        static void Steel(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float cut, bool rivets = true, float alpha = 1)
+        {
+            float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
+            ImVec2 p[8] = { ImVec2(lo.x + cut, lo.y), ImVec2(hi.x - cut, lo.y), ImVec2(hi.x, lo.y + cut), ImVec2(hi.x, hi.y - cut),
+                            ImVec2(hi.x - cut, hi.y), ImVec2(lo.x + cut, hi.y), ImVec2(lo.x, hi.y - cut), ImVec2(lo.x, lo.y + cut) };
+            int v0 = dl->VtxBuffer.Size;
+            dl->AddConvexPolyFilled(p, 8, IM_COL32(255, 255, 255, int(255 * alpha)));
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, lo, ImVec2(lo.x, hi.y), IM_COL32(178, 168, 152, 255),
+                                                          IM_COL32(112, 102, 88, 255));
+            // Brushing and a little rust, fixed so it doesn't crawl.
+            dl->PushClipRect(lo, hi, true);
+            uint32_t seed = 0x9E3779B9u ^ uint32_t(hi.x - lo.x) * 131u;
+            for (float y = lo.y + 2 * u; y < hi.y; y += 3 * u)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                int a = int((seed >> 24) % 18) + 4;
+                dl->AddLine(ImVec2(lo.x, y), ImVec2(hi.x, y), seed & 0x100 ? IM_COL32(255, 250, 240, a) : IM_COL32(40, 30, 20, a), u);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                float x = lo.x + (hi.x - lo.x) * float(seed % 1000) / 1000, y = lo.y + (hi.y - lo.y) * float((seed >> 10) % 1000) / 1000;
+                dl->AddCircleFilled(ImVec2(x, y), em * (0.12f + float((seed >> 20) % 10) / 40), IM_COL32(96, 60, 36, 30), 12);
+            }
+            dl->PopClipRect();
+            dl->AddPolyline(p, 8, IM_COL32(38, 32, 26, int(255 * alpha)), ImDrawFlags_Closed, 1.5f * u);
+            dl->AddLine(ImVec2(lo.x + cut, lo.y + u), ImVec2(hi.x - cut, lo.y + u), IM_COL32(236, 228, 214, int(220 * alpha)), u);
+            if (rivets && hi.y - lo.y > em * 2.2f && hi.x - lo.x > em * 4)
+            {
+                float r = em * 0.2f, in = cut * 0.5f + em * 0.45f;
+                Rivet(dl, ImVec2(lo.x + in, lo.y + in), r);
+                Rivet(dl, ImVec2(hi.x - in, lo.y + in), r);
+                Rivet(dl, ImVec2(lo.x + in, hi.y - in), r);
+                Rivet(dl, ImVec2(hi.x - in, hi.y - in), r);
+            }
+        }
+        // One of the game's menu plates: dark brown, its top edge stepping up near the right as the
+        // game's do; the chosen one is lit cream.
+        static void Plate(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool lit, bool hot = false, float alpha = 1)
+        {
+            float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f), h = hi.y - lo.y;
+            float step = std::min(h * 0.32f, em * 0.55f), sx = lo.x + (hi.x - lo.x) * 0.66f;
+            ImVec2 p[6] = { ImVec2(lo.x, lo.y + step), ImVec2(sx, lo.y + step), ImVec2(sx + step * 1.6f, lo.y), ImVec2(hi.x, lo.y), hi,
+                            ImVec2(lo.x, hi.y) };
+            ImU32 top = lit ? IM_COL32(250, 238, 206, 255) : hot ? IM_COL32(104, 74, 56, 255) : IM_COL32(86, 60, 45, 255);
+            ImU32 bottom = lit ? IM_COL32(196, 172, 128, 255) : hot ? IM_COL32(70, 48, 36, 255) : IM_COL32(56, 38, 29, 255);
+            if (lit)   // the glow the game's lit plate has
+                for (int i = 1; i <= 3; i++)
+                    dl->AddRectFilled(ImVec2(lo.x - i * 2 * u, lo.y - i * 2 * u), ImVec2(hi.x + i * 2 * u, hi.y + i * 2 * u),
+                                      IM_COL32(255, 236, 190, int(18 * alpha)), em * 0.2f);
+            // The two halves: ImGui's convex fill wants the shape split at the step.
+            ImVec2 a[4] = { p[0], p[1], ImVec2(sx, hi.y), p[5] };
+            ImVec2 b[5] = { p[1], p[2], p[3], p[4], ImVec2(sx, hi.y) };
+            int v0 = dl->VtxBuffer.Size;
+            dl->AddConvexPolyFilled(a, 4, IM_COL32(255, 255, 255, int(255 * alpha)));
+            dl->AddConvexPolyFilled(b, 5, IM_COL32(255, 255, 255, int(255 * alpha)));
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, lo, ImVec2(lo.x, hi.y), top, bottom);
+            dl->AddPolyline(p, 4, lit ? IM_COL32(255, 250, 232, int(255 * alpha)) : IM_COL32(150, 116, 90, int(170 * alpha)), 0, 1.5f * u);
+            dl->AddLine(ImVec2(lo.x, hi.y), hi, IM_COL32(24, 16, 12, int(255 * alpha)), 1.5f * u);
+            dl->AddLine(hi, ImVec2(hi.x, lo.y), IM_COL32(30, 20, 14, int(200 * alpha)), u);
+        }
+        // The game's round button prompt, as on its own screens (green A and so on).
+        static float PromptKey(ImDrawList* dl, ImVec2 c, float r, const char* text, ImU32 col)
+        {
+            ImFont* font = s_fontBold ? s_fontBold : ImGui::GetFont();
+            dl->AddCircleFilled(c, r * 1.12f, IM_COL32(30, 30, 30, 200), 32);
+            dl->AddCircleFilled(c, r, col, 32);
+            dl->AddCircleFilled(ImVec2(c.x, c.y - r * 0.35f), r * 0.62f, IM_COL32(255, 255, 255, 60), 32);
+            dl->AddCircle(c, r, IM_COL32(230, 230, 230, 200), 32, std::max(1.0f, r * 0.12f));
+            float ks = r * 1.25f, w = Measure(font, ks, text).x;
+            dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, c.y - ks * 0.55f), IM_COL32_WHITE, text);
+            return r * 2;
         }
 
         // ---- Option rows: label, thin rule, centred value; the selected row lights up ----
@@ -1217,21 +1304,9 @@ namespace
                 s_hint = help;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             float split = lo.x + s_rowWidth * 0.42f;
-            if (s_rowLit)
-            {
-                dl->AddRectFilledMultiColor(ImVec2(lo.x, lo.y + h * 0.25f), hi, Fade(kTeal, 0.02f), Fade(kTeal, 0.02f),
-                                            Fade(kTeal, 0.42f), Fade(kTeal, 0.42f));
-                dl->AddLine(ImVec2(lo.x, hi.y), hi, kTeal, 1.5f * u);
-                dl->AddLine(ImVec2(lo.x, hi.y), ImVec2(split, hi.y), kTealLit, 2.5f * u);
-            }
-            else
-            {
-                dl->AddLine(ImVec2(lo.x, hi.y), hi, IM_COL32(255, 255, 255, 46), u);
-                dl->AddLine(ImVec2(lo.x, hi.y), ImVec2(split, hi.y), IM_COL32(255, 255, 255, 90), 1.5f * u);
-            }
-            float size = em * 0.95f;
-            Spaced(dl, TitleFont(), size, ImVec2(lo.x + em * 0.4f, lo.y + (h - size) * 0.55f), s_rowLit ? kWhite : kGrey,
-                   Upper(label).c_str(), em * 0.05f);
+            Plate(dl, lo, ImVec2(hi.x, hi.y - u), s_rowLit, false);
+            float size = em * 1.0f;
+            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.6f, lo.y + (h - size) * 0.5f), s_rowLit ? kInk : kWhite, label);
             s_valueX = split + em * 0.4f;
             s_valueW = hi.x - s_valueX - em * 0.2f;
             ImGui::SetCursorScreenPos(ImVec2(s_valueX, lo.y + (h - ImGui::GetFrameHeight()) * 0.5f));
@@ -1287,9 +1362,9 @@ namespace
             ImVec2 lo(s_valueX + arrow, y - em * 0.4f), hi(s_valueX + s_valueW - arrow, y + em * 1.5f);
             dl->PushClipRect(lo, hi, true);
             dl->AddText(ImVec2(lo.x + std::max(0.0f, (room - w) * 0.5f), y),
-                        dimmed ? IM_COL32(140, 147, 150, 255) : s_rowLit ? IM_COL32_WHITE : kWhite, text);
+                        s_rowLit ? (dimmed ? IM_COL32(120, 104, 84, 255) : kInk) : dimmed ? IM_COL32(150, 138, 122, 255) : kWhite, text);
             dl->PopClipRect();
-            ImU32 col = s_rowLit ? kTealLit : IM_COL32(150, 158, 160, 120);
+            ImU32 col = s_rowLit ? IM_COL32(110, 80, 54, 255) : IM_COL32(190, 170, 140, 110);
             Chevrons(dl, ImVec2(s_valueX + arrow * 0.5f, y + em * 0.55f), em * 0.38f, -1, col);
             Chevrons(dl, ImVec2(s_valueX + s_valueW - arrow * 0.5f, y + em * 0.55f), em * 0.38f, 1, col);
         }
@@ -1382,38 +1457,37 @@ namespace
             float x0 = a.x + 2 + grab * 0.5f, x1 = b.x - 2 - grab * 0.5f, y = (a.y + b.y) * 0.5f;
             float x = x0 + (x1 - x0) * float(*v - lo) / float(hi - lo), u = std::max(1.0f, em / 16.0f);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(0, 0, 0, 150), 4 * u);
-            dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(150, 158, 160, 110), 1.5f * u);
-            dl->AddLine(ImVec2(x0, y), ImVec2(x, y), kTeal, 3 * u);
-            Node(dl, ImVec2(x, y), em * (s_rowLit ? 0.34f : 0.28f), s_rowLit);
+            dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(20, 14, 10, 200), 5 * u);
+            dl->AddLine(ImVec2(x0, y + 2 * u), ImVec2(x1, y + 2 * u), IM_COL32(255, 240, 210, 50), u);
+            dl->AddLine(ImVec2(x0, y), ImVec2(x, y), s_rowLit ? IM_COL32(150, 106, 60, 255) : kTeal, 3 * u);
+            Node(dl, ImVec2(x, y), em * (s_rowLit ? 0.36f : 0.3f), s_rowLit);
             char text[32];
             std::snprintf(text, sizeof(text), format, *v);
             float tw = ImGui::CalcTextSize(text).x;
-            dl->AddText(ImVec2(s_valueX + s_valueW - em * 0.3f - tw, y - em * 0.5f), s_rowLit ? IM_COL32_WHITE : kWhite, text);
+            dl->AddText(ImVec2(s_valueX + s_valueW - em * 0.3f - tw, y - em * 0.5f), s_rowLit ? kInk : kWhite, text);
             return changed;
         }
 
-        // A flat button with a cut corner; orange for leaving the game.
+        // A small steel plate with a cut corner; rust red for leaving the game.
         static bool CutButton(const char* label, bool orange = false)
         {
-            float em = ImGui::GetFontSize(), size = em * 0.82f, gap = em * 0.04f, h = em * 1.6f, cut = em * 0.45f;
-            std::string text = Upper(label);
-            float tw = 0;
-            for (char c : text)
-            {
-                char ch[2] = { c, 0 };
-                tw += Measure(TitleFont(), size, ch).x + gap;
-            }
-            ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 1.3f, h), hi(lo.x + sz.x, lo.y + h);
+            float em = ImGui::GetFontSize(), size = em * 0.95f, h = em * 1.7f, cut = em * 0.4f;
+            float tw = Measure(TitleFont(), size, label).x;
+            ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 1.6f, h), hi(lo.x + sz.x, lo.y + h);
             bool pressed = ImGui::InvisibleButton(label, sz);
             bool hot = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
-            ImVec2 p[5] = { lo, ImVec2(hi.x - cut, lo.y), ImVec2(hi.x, lo.y + cut), hi, ImVec2(lo.x, hi.y) };
-            ImU32 line = orange ? IM_COL32(240, 132, 40, 255) : kTeal;
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddConvexPolyFilled(p, 5, Fade(line, hot ? 0.55f : 0.14f));
-            dl->AddPolyline(p, 5, Fade(line, hot ? 1.0f : 0.6f), ImDrawFlags_Closed, std::max(1.0f, em / 16.0f));
-            Spaced(dl, TitleFont(), size, ImVec2(lo.x + em * 0.65f, lo.y + (h - size) * 0.5f), hot ? IM_COL32_WHITE : kWhite,
-                   text.c_str(), gap);
+            if (hot)
+                for (int i = 1; i <= 3; i++)
+                    dl->AddRectFilled(ImVec2(lo.x - i * 2.0f, lo.y - i * 2.0f), ImVec2(hi.x + i * 2.0f, hi.y + i * 2.0f),
+                                      IM_COL32(255, 236, 190, 22), cut);
+            Steel(dl, lo, hi, cut, false);
+            if (orange)
+                dl->AddRectFilled(ImVec2(lo.x + cut, hi.y - em * 0.22f), ImVec2(hi.x - cut, hi.y - em * 0.08f), IM_COL32(170, 52, 30, 255));
+            if (hot)
+                dl->AddRect(lo, hi, IM_COL32(255, 244, 214, 255), cut * 0.6f, 0, std::max(1.5f, em / 10));
+            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.8f + 1, lo.y + (h - size) * 0.5f + 1), IM_COL32(255, 250, 240, 90), label);
+            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.8f, lo.y + (h - size) * 0.5f), IM_COL32(44, 38, 32, 255), label);
             return pressed;
         }
         static bool RowButton(const char* label, const char* button, const char* help = nullptr)
@@ -1436,19 +1510,18 @@ namespace
             s_rowAt.y = ImGui::GetItemRectMax().y + em * 0.35f;
         }
 
-        // The game's pop-up frame: bright brackets at the corners.
+        // The game's pop-up frame: a worn steel border with a rivet at each corner.
         static void Brackets()
         {
             ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize(), b(a.x + s.x, a.y + s.y);
-            float l = ImGui::GetFontSize() * 0.9f, t = std::max(2.0f, ImGui::GetFontSize() / 7);
+            float em = ImGui::GetFontSize(), t = std::max(3.0f, em * 0.35f);
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->PushClipRectFullScreen();
+            dl->AddRect(a, b, IM_COL32(150, 140, 124, 255), 0, 0, t);
+            dl->AddRect(ImVec2(a.x + t * 0.5f, a.y + t * 0.5f), ImVec2(b.x - t * 0.5f, b.y - t * 0.5f), IM_COL32(220, 212, 196, 160), 0, 0, 1);
+            dl->AddRect(ImVec2(a.x - t * 0.5f, a.y - t * 0.5f), ImVec2(b.x + t * 0.5f, b.y + t * 0.5f), IM_COL32(30, 24, 18, 255), 0, 0, 1.5f);
             for (int i = 0; i < 4; i++)
-            {
-                float x = i & 1 ? b.x : a.x, y = i & 2 ? b.y : a.y, dx = i & 1 ? -l : l, dy = i & 2 ? -l : l;
-                ImVec2 p[3] = { ImVec2(x + dx, y), ImVec2(x, y), ImVec2(x, y + dy) };
-                dl->AddPolyline(p, 3, kTeal, 0, t);
-            }
+                Rivet(dl, ImVec2(i & 1 ? b.x : a.x, i & 2 ? b.y : a.y), em * 0.22f);
             dl->PopClipRect();
         }
 
@@ -2175,26 +2248,11 @@ namespace
 #endif
 
         // The emblem beside the heading: broken rings and a lit node, as on the game's menu pages.
-        static void Emblem(ImDrawList* dl, ImVec2 c, float r)
-        {
-            constexpr float pi = 3.14159265f;
-            float t = std::max(1.5f, r * 0.12f);
-            dl->AddCircle(c, r * 0.42f, kTeal, 32, t);
-            static constexpr float kArcs[4][3] = { { 0.15f, 0.85f, 0.72f }, { 1.0f, 1.45f, 0.72f },
-                                                   { 0.05f, 0.7f, 1.0f }, { 0.85f, 1.3f, 1.0f } };
-            for (auto& arc : kArcs)
-            {
-                dl->PathArcTo(c, r * arc[2], arc[0] * pi, arc[1] * pi, 24);
-                dl->PathStroke(kTeal, 0, t);
-            }
-            Node(dl, ImVec2(c.x + r * 0.72f, c.y - r * 0.72f), r * 0.26f, true);
-        }
-
         void DrawSettings(ImGuiIO& io, float scale)
         {
-            // Laid out as the game's Campaign screen: heading over a black band, the
-            // sections in a ring, a lit node that joins the ring to the options, a grey
-            // hint bar, and the button prompts under it.
+            // Laid out from the game's own menus: its blueprint page behind, the heading on a
+            // steel tab (as "Select Difficulty"), the sections as the main menu's plates, the
+            // options in a steel frame, a steel hint bar and the game's round button prompts.
             ApplyStyle(scale);
             constexpr float pi = 3.14159265f;
             const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
@@ -2256,124 +2314,73 @@ namespace
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos(), we(wp.x + size.x, wp.y + size.y);
-            const float headH = em * 4.3f, hintH = em * 2.7f, footH = em * 2.7f;
+            const float headH = em * 4.2f, hintH = em * 2.5f, footH = em * 2.9f, edge = em * 1.0f;
             const ImVec2 bodyLo(wp.x, wp.y + headH), bodyHi(we.x, we.y - footH - hintH);
 
-            // ---- Heading ----
-            dl->AddRectFilled(wp, ImVec2(we.x, bodyLo.y), IM_COL32(4, 6, 7, 255));
+            // ---- The page: the blueprint grid the game shows behind its menus ----
             {
-                float lineY = wp.y + headH * 0.62f;
-                dl->AddLine(ImVec2(wp.x, lineY), ImVec2(we.x, lineY), Fade(kTeal, 0.8f), 1.5f * u);
-                ImVec2 c(wp.x + em * 2.6f, lineY);
-                float r = em * 1.15f;
-                dl->AddCircleFilled(c, r * 1.15f, IM_COL32(4, 6, 7, 255), 32);
-                Emblem(dl, c, r);
-                // The small title, on a line that bends away from the node.
-                ImVec2 n(c.x + r * 0.72f, c.y - r * 0.72f), k(n.x + em * 0.7f, n.y - em * 0.75f);
-                ImVec2 bend[3] = { n, k, ImVec2(k.x + em * 0.9f, k.y) };
-                dl->AddPolyline(bend, 3, kTeal, 0, 1.5f * u);
-                Spaced(dl, TitleFont(), em * 0.66f, ImVec2(k.x + em * 1.2f, k.y - em * 0.34f), kTeal, "LOST PLANET 2 RECOMPILED",
-                       em * 0.12f);
-                // The heading: brushed silver, over the line.
-                std::string title = Upper(sections[s_tabCurrent].name);
-                float ts = em * 2.1f;
-                ImVec2 at(c.x + em * 1.7f, lineY - ts * 0.48f), m = Measure(TitleFont(), ts, title.c_str());
-                dl->AddRectFilled(ImVec2(at.x - em * 0.2f, lineY - 2 * u), ImVec2(at.x + m.x + em * 0.35f, lineY + 2 * u),
-                                  IM_COL32(4, 6, 7, 255));
-                int v0 = dl->VtxBuffer.Size;
-                dl->AddText(TitleFont(), ts, at, IM_COL32_WHITE, title.c_str());
-                ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, ImVec2(at.x, at.y + ts * 0.15f),
-                                                              ImVec2(at.x, at.y + ts * 0.95f), IM_COL32(250, 252, 252, 255),
-                                                              IM_COL32(128, 136, 140, 255));
-                // The white tab at the right: the version and the close cross.
-                float tabH = em * 1.7f, vs = em * 0.78f, vw = Measure(TitleFont(), vs, EL_VERSION).x, close = em * 1.9f;
-                float left = we.x - close - vw - em * 1.2f - tabH * 0.6f, bottom = lineY - 4 * u, top = bottom - tabH;
-                ImVec2 q[4] = { ImVec2(left, bottom), ImVec2(left + tabH, top), ImVec2(we.x, top), ImVec2(we.x, bottom) };
-                dl->AddConvexPolyFilled(q, 4, IM_COL32(226, 230, 231, 255));
-                dl->AddText(TitleFont(), vs, ImVec2(we.x - close - vw, top + (tabH - vs) * 0.5f), IM_COL32(40, 46, 48, 255), EL_VERSION);
-                ImGui::SetCursorScreenPos(ImVec2(we.x - close, top));
+                ImU32 top = IM_COL32(64, 76, 90, 250), bottom = IM_COL32(30, 37, 46, 250);
+                dl->AddRectFilledMultiColor(wp, we, top, top, bottom, bottom);
+                float cell = em * 1.6f;
+                int i = 0;
+                for (float x = wp.x + cell; x < we.x; x += cell, i++)
+                    dl->AddLine(ImVec2(x, wp.y), ImVec2(x, we.y), IM_COL32(205, 222, 236, i % 4 == 3 ? 34 : 14), u);
+                i = 0;
+                for (float y = wp.y + cell; y < we.y; y += cell, i++)
+                    dl->AddLine(ImVec2(wp.x, y), ImVec2(we.x, y), IM_COL32(205, 222, 236, i % 4 == 3 ? 34 : 14), u);
+                // A few of the numbers that float over the game's half-built levels.
+                static const char* kCode[] = { "11105 >11107", "TEXCOORD0 1117", "11130 };", "veLocalToProjection", "1122 >= [0.0, 0.0]" };
+                for (int k = 0; k < 5; k++)
+                    dl->AddText(ImGui::GetFont(), em * 0.75f, ImVec2(wp.x + size.x * (0.08f + k * 0.19f), wp.y + size.y * (0.9f - (k % 3) * 0.37f)),
+                                IM_COL32(205, 222, 236, 40), kCode[k]);
+                dl->AddRect(wp, we, IM_COL32(16, 20, 26, 255), 0, 0, 2 * u);
+            }
+
+            // ---- Heading: the section's name on a steel tab ----
+            {
+                std::string title = sections[s_tabCurrent].name;
+                float ts = em * 2.0f, tw = Measure(TitleFont(), ts, title.c_str()).x;
+                ImVec2 lo(wp.x + edge, wp.y + em * 0.6f), hi(lo.x + std::max(tw + em * 3.2f, em * 13.0f), wp.y + headH - em * 0.35f);
+                Steel(dl, lo, hi, em * 0.8f);
+                ImVec2 at(lo.x + em * 1.6f, (lo.y + hi.y - ts) * 0.5f - em * 0.05f);
+                dl->AddText(TitleFont(), ts, ImVec2(at.x + 2 * u, at.y + 2 * u), IM_COL32(30, 24, 18, 200), title.c_str());
+                dl->AddText(TitleFont(), ts, at, kWhite, title.c_str());
+                // The game's name and the version, then the close button, on a thin steel bar.
+                float barH = em * 1.9f, close = em * 2.0f;
+                ImVec2 blo(hi.x + em * 0.6f, (lo.y + hi.y - barH) * 0.5f), bhi(we.x - edge, blo.y + barH);
+                Steel(dl, blo, bhi, em * 0.45f, false);
+                std::string name = "Eat Lead Recompiled  " EL_VERSION;
+                float ns = em * 0.95f;
+                dl->AddText(TitleFont(), ns, ImVec2(blo.x + em * 0.8f, blo.y + (barH - ns) * 0.5f), IM_COL32(48, 42, 36, 255), name.c_str());
+                ImGui::SetCursorScreenPos(ImVec2(bhi.x - close, blo.y));
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-                if (ImGui::InvisibleButton("##close", ImVec2(close, tabH)))
+                if (ImGui::InvisibleButton("##close", ImVec2(close, barH)))
                     open = false;
                 ImGui::PopItemFlag();
-                ImU32 col = ImGui::IsItemHovered() ? IM_COL32(0, 140, 150, 255) : IM_COL32(40, 46, 48, 255);
-                ImVec2 x(we.x - close * 0.5f, top + tabH * 0.5f);
+                ImU32 col = ImGui::IsItemHovered() ? IM_COL32(160, 50, 28, 255) : IM_COL32(48, 42, 36, 255);
+                ImVec2 x(bhi.x - close * 0.5f, blo.y + barH * 0.5f);
                 float d = em * 0.32f;
-                dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 2 * u);
-                dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 2 * u);
+                dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 2.5f * u);
+                dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 2.5f * u);
             }
 
-            // ---- The body: brushed charcoal, a faint chart grid, contour lines ----
-            const float bodyH = bodyHi.y - bodyLo.y, midY = bodyLo.y + bodyH * 0.5f;
-            const float ringR = std::min(bodyH * 0.43f, size.x * 0.165f);
-            const ImVec2 ring(wp.x + ringR + em * 1.9f, midY);
+            // ---- The sections: the main menu's plates, in a steel frame ----
+            const ImVec2 colLo(wp.x + edge, bodyLo.y + em * 0.3f), colHi(colLo.x + std::min(em * 13.0f, size.x * 0.27f), bodyHi.y - em * 0.4f);
+            Steel(dl, colLo, colHi, em * 0.9f);
+            const float plateIn = em * 0.75f, plateTop = colLo.y + em * 1.1f;
+            const float pitch = std::min(em * 2.35f, (colHi.y - plateTop - em * 1.0f) / count);
             {
-                ImU32 edge = IM_COL32(30, 33, 34, 244), mid = IM_COL32(66, 70, 72, 244);
-                dl->AddRectFilledMultiColor(bodyLo, ImVec2(we.x, midY), edge, edge, mid, mid);
-                dl->AddRectFilledMultiColor(ImVec2(bodyLo.x, midY), bodyHi, mid, mid, edge, edge);
-                dl->PushClipRect(bodyLo, bodyHi, true);
-                for (float x = bodyLo.x + em * 2; x < bodyHi.x; x += em * 4)
-                    dl->AddLine(ImVec2(x, bodyLo.y), ImVec2(x, bodyHi.y), IM_COL32(255, 255, 255, 9), u);
-                for (float y = bodyLo.y + em * 1.5f; y < bodyHi.y; y += em * 4)
-                    dl->AddLine(ImVec2(bodyLo.x, y), ImVec2(bodyHi.x, y), IM_COL32(255, 255, 255, 9), u);
-                for (int i = 0; i < 9; i++)
-                    dl->AddCircle(ImVec2(we.x - em * 4, bodyHi.y + em * 5), em * (9 + i * 2.2f), IM_COL32(255, 255, 255, 10), 96, u);
-                // The far rim, as if the page were the edge of the planet.
-                dl->AddCircle(ImVec2(we.x - em * 41.0f, midY), em * 40.2f, IM_COL32(210, 218, 220, 90), 180, 2 * u);
-                dl->PopClipRect();
-                dl->AddLine(bodyLo, ImVec2(we.x, bodyLo.y), IM_COL32(0, 0, 0, 255), 2 * u);
-            }
-
-            // ---- The ring of sections ----
-            const float pitch = std::min(em * 2.05f, ringR * 1.62f / count);
-            auto itemY = [&](int i) { return ring.y + (i - (count - 1) * 0.5f) * pitch; };
-            static float s_nodeY = 0;   // eased, relative to the ring's centre
-            float wanted = itemY(s_tabCurrent) - ring.y;
-            s_nodeY += (wanted - s_nodeY) * std::min(1.0f, io.DeltaTime * 14.0f);
-            const float nodeA = std::asin(std::clamp(s_nodeY / ringR, -0.95f, 0.95f));
-            const ImVec2 node(ring.x + std::cos(nodeA) * ringR, ring.y + std::sin(nodeA) * ringR);
-            {
-                for (int i = 0; i < 72; i++)   // the scale around it
-                {
-                    float a = i * pi / 36, r0 = ringR + em * 0.75f, r1 = r0 + em * (i % 6 ? 0.25f : 0.5f);
-                    if (std::cos(a) > 0.55f)
-                        continue;
-                    dl->AddLine(ImVec2(ring.x + std::cos(a) * r0, ring.y + std::sin(a) * r0),
-                                ImVec2(ring.x + std::cos(a) * r1, ring.y + std::sin(a) * r1), IM_COL32(200, 208, 210, 60), u);
-                }
-                dl->PathArcTo(ring, ringR + em * 0.55f, pi * 1.08f, pi * 1.42f, 32);
-                dl->PathStroke(IM_COL32(190, 198, 200, 70), 0, em * 0.22f);
-                dl->AddCircleFilled(ring, ringR, IM_COL32(52, 56, 58, 235), 96);
-                dl->AddCircleFilled(ring, ringR * 0.8f, IM_COL32(60, 64, 66, 120), 96);
-                dl->AddCircle(ring, ringR + em * 0.38f, IM_COL32(150, 158, 160, 110), 96, u);
-                dl->AddCircle(ring, ringR, IM_COL32(6, 8, 9, 255), 96, em * 0.5f);
-                // The lit part, brightest at the node and fading both ways.
-                const float reach = pi * 0.42f;
-                for (int pass = 0; pass < 2; pass++)
-                    for (int side = -1; side <= 1; side += 2)
-                        for (int i = 0; i < 40; i++)
-                        {
-                            float a0 = nodeA + side * reach * i / 40, a1 = nodeA + side * reach * (i + 1) / 40, light = 1 - i / 40.0f;
-                            dl->AddLine(ImVec2(ring.x + std::cos(a0) * ringR, ring.y + std::sin(a0) * ringR),
-                                        ImVec2(ring.x + std::cos(a1) * ringR, ring.y + std::sin(a1) * ringR),
-                                        Fade(kTeal, pass ? light : light * 0.22f), em * (pass ? 0.4f : 1.0f));
-                        }
-                dl->AddCircle(ring, ringR - em * 0.27f, IM_COL32(210, 218, 220, 120), 96, u);
-                // The band behind the chosen section.
-                float half = std::sqrt(std::max(0.0f, ringR * ringR - s_nodeY * s_nodeY)) - em * 0.3f, by = ring.y + s_nodeY,
-                      bh = pitch * 0.42f;
-                ImU32 clear = Fade(kTeal, 0), glow = Fade(kTeal, 0.5f);
-                dl->AddRectFilledMultiColor(ImVec2(ring.x - half, by - bh), ImVec2(ring.x + half, by), clear, clear, glow, glow);
-                dl->AddRectFilledMultiColor(ImVec2(ring.x - half, by), ImVec2(ring.x + half, by + bh), glow, glow, clear, clear);
+                ImVec2 rlo(colLo.x + plateIn - em * 0.2f, plateTop - em * 0.2f), rhi(colHi.x - plateIn + em * 0.2f, plateTop + pitch * count + em * 0.1f);
+                dl->AddRectFilled(rlo, rhi, IM_COL32(22, 16, 12, 255));
             }
             const int litBefore = s_sectionLit;
             s_sectionLit = -1;
             for (int i = 0; i < count; i++)
             {
-                float y = itemY(i), dy = y - ring.y, half = std::sqrt(std::max(1.0f, ringR * ringR - dy * dy)) - em * 0.6f;
-                ImGui::SetCursorScreenPos(ImVec2(ring.x - half, y - pitch * 0.45f));
+                ImVec2 lo(colLo.x + plateIn, plateTop + i * pitch), hi(colHi.x - plateIn, lo.y + pitch - em * 0.12f);
+                ImGui::SetCursorScreenPos(lo);
                 ImGui::PushID(i);
-                if (ImGui::InvisibleButton("section", ImVec2(half * 2, pitch * 0.9f)))
+                if (ImGui::InvisibleButton("section", ImVec2(hi.x - lo.x, hi.y - lo.y)))
                 {
                     s_tabCurrent = i;
                     if (io.NavVisible)   // picked with a controller: on to its options
@@ -2386,8 +2393,8 @@ namespace
                 }
                 if (ImGui::IsItemFocused() && io.NavVisible)
                 {
-                    // Moving along the ring shows each section; coming back to it from
-                    // the options or the foot lands on the one that is showing.
+                    // Moving down the plates shows each section; coming back to them from the
+                    // options or the foot lands on the one that is showing.
                     s_sectionLit = i;
                     if (i != s_tabCurrent && !s_focusSection)
                     {
@@ -2401,35 +2408,31 @@ namespace
                 bool on = i == s_tabCurrent, focus = ImGui::IsItemFocused() && io.NavVisible, hot = ImGui::IsItemHovered() || focus;
                 if (hot)
                     s_hint = sections[i].hint;
-                std::string name = Upper(sections[i].name);
-                float ts = em * 1.12f;
-                ImVec2 m = Measure(TitleFont(), ts, name.c_str()), at(ring.x - m.x * 0.5f, y - m.y * 0.5f);
-                if (on)
-                    for (int g = 0; g < 8; g++)   // the glow around the chosen name
-                        dl->AddText(TitleFont(), ts, ImVec2(at.x + std::cos(g * pi / 4) * 1.6f * u, at.y + std::sin(g * pi / 4) * 1.6f * u),
-                                    Fade(kTeal, 0.22f), name.c_str());
-                dl->AddText(TitleFont(), ts, at, on ? IM_COL32(222, 255, 253, 255) : hot ? IM_COL32_WHITE : IM_COL32(164, 171, 174, 255),
-                            name.c_str());
+                Plate(dl, lo, hi, on, hot);
                 if (focus)
-                {
-                    Chevrons(dl, ImVec2(at.x - em * 0.9f, y), em * 0.34f, 1, kTealLit);
-                    Chevrons(dl, ImVec2(at.x + m.x + em * 0.9f, y), em * 0.34f, -1, kTealLit);
-                }
+                    dl->AddRect(ImVec2(lo.x - 2 * u, lo.y - 2 * u), ImVec2(hi.x + 2 * u, hi.y + 2 * u), kTealLit, 0, 0, 2 * u);
+                float ts = std::min(em * 1.25f, (hi.y - lo.y) * 0.62f);
+                dl->AddText(TitleFont(), ts, ImVec2(lo.x + em * 0.6f, (lo.y + hi.y - ts) * 0.5f), on ? kInk : hot ? IM_COL32_WHITE : kWhite,
+                            sections[i].name);
             }
 
-            // ---- The options ----
-            const float panelX = ring.x + ringR + em * 2.2f, panelTop = bodyLo.y + em * 0.9f;
+            // ---- The options: a steel frame around a dark recess ----
+            const ImVec2 optLo(colHi.x + em * 0.7f, colLo.y), optHi(we.x - edge, colHi.y);
+            Steel(dl, optLo, optHi, em * 0.9f);
+            const float inset = em * 0.85f;
             {
-                float x = panelX - em * 0.7f;
-                dl->AddLine(node, ImVec2(x, node.y), Fade(kTeal, 0.3f), 4 * u);
-                dl->AddLine(node, ImVec2(x, node.y), kTealLit, 1.5f * u);
-                dl->AddLine(ImVec2(x, panelTop), ImVec2(x, bodyHi.y - em * 0.9f), Fade(kTeal, 0.45f), 1.5f * u);
-                dl->AddRectFilled(ImVec2(x - 1.5f * u, node.y - em * 0.9f), ImVec2(x + 1.5f * u, node.y + em * 0.9f), kTealLit);
-                Node(dl, node, em * 0.55f, true);
+                ImVec2 lo(optLo.x + inset, optLo.y + inset), hi(optHi.x - inset, optHi.y - inset);
+                dl->AddRectFilled(lo, hi, IM_COL32(28, 20, 15, 245));
+                dl->AddRectFilledMultiColor(lo, ImVec2(hi.x, lo.y + em * 0.6f), IM_COL32(0, 0, 0, 120), IM_COL32(0, 0, 0, 120),
+                                            IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0));
+                dl->AddRect(lo, hi, IM_COL32(16, 10, 8, 255), 0, 0, 1.5f * u);
+                dl->AddLine(ImVec2(lo.x, hi.y + u), ImVec2(hi.x, hi.y + u), IM_COL32(236, 228, 214, 120), u);
             }
+            const float panelX = optLo.x + inset + em * 0.5f, panelTop = optLo.y + inset + em * 0.5f;
+            const float panelW = optHi.x - inset - em * 0.5f - panelX, panelH = optHi.y - inset - em * 0.4f - panelTop;
             ImGui::SetCursorScreenPos(ImVec2(panelX, panelTop));
             ImGui::PushID(s_tabCurrent);   // each section keeps its own scroll position
-            if (ImGui::BeginChild("options", ImVec2(we.x - panelX - em * 1.9f, bodyHi.y - panelTop - em * 0.7f), false,
+            if (ImGui::BeginChild("options", ImVec2(panelW, panelH), false,
                                   ImGuiWindowFlags_NavFlattened))
             {
                 Scroll();
@@ -2440,28 +2443,24 @@ namespace
             ImGui::EndChild();
             ImGui::PopID();
 
-            // ---- The hint bar ----
+            // ---- The hint bar: a steel strip ----
             {
-                ImVec2 lo(wp.x, bodyHi.y), hi(we.x, bodyHi.y + hintH);
-                dl->AddRectFilled(lo, hi, IM_COL32(4, 6, 7, 255));
-                lo.y += 3 * u, hi.y -= 3 * u;
-                ImU32 light = IM_COL32(164, 168, 169, 255), dark = IM_COL32(138, 142, 143, 255);
-                dl->AddRectFilledMultiColor(lo, hi, light, light, dark, dark);
+                ImVec2 lo(wp.x + edge, bodyHi.y + em * 0.1f), hi(we.x - edge, bodyHi.y + hintH - em * 0.3f);
+                Steel(dl, lo, hi, em * 0.5f, false);
                 const char* hint = s_hint ? s_hint : sections[s_tabCurrent].hint;
-                float ts = em * 0.92f, wrap = size.x - em * 3;
+                float ts = em * 0.95f, wrap = hi.x - lo.x - em * 2;
                 ImVec2 m = Measure(ImGui::GetFont(), ts, hint, wrap);
-                if (m.y > hi.y - lo.y)
+                if (m.y > hi.y - lo.y - 4 * u)
                 {
-                    ts *= (hi.y - lo.y) / m.y;
+                    ts *= (hi.y - lo.y - 4 * u) / m.y;
                     m = Measure(ImGui::GetFont(), ts, hint, wrap);
                 }
-                dl->AddText(ImGui::GetFont(), ts, ImVec2(wp.x + (size.x - m.x) * 0.5f, (lo.y + hi.y - m.y) * 0.5f),
-                            IM_COL32(16, 20, 22, 255), hint, nullptr, wrap);
+                dl->AddText(ImGui::GetFont(), ts, ImVec2(lo.x + (hi.x - lo.x - m.x) * 0.5f, (lo.y + hi.y - m.y) * 0.5f),
+                            IM_COL32(40, 34, 28, 255), hint, nullptr, wrap);
             }
 
             // ---- The foot: what it can do, and the buttons ----
-            dl->AddRectFilled(ImVec2(wp.x, we.y - footH), we, IM_COL32(4, 6, 7, 255));
-            ImGui::SetCursorScreenPos(ImVec2(wp.x + em * 1.4f, we.y - footH + (footH - em * 1.6f) * 0.5f));
+            ImGui::SetCursorScreenPos(ImVec2(wp.x + edge, we.y - footH + (footH - em * 1.7f) * 0.5f));
             if (CutButton("Reset to defaults"))
                 ImGui::OpenPopup("Reset all options?");
             Stop(0);
@@ -2488,28 +2487,33 @@ namespace
                 float y = we.y - footH * 0.5f, x = we.x - em * 1.4f, ts = em * 0.95f;
                 auto words = [&](const char* text) {   // right to left
                     x -= Measure(ImGui::GetFont(), ts, text).x;
-                    dl->AddText(ImGui::GetFont(), ts, ImVec2(x, y - ts * 0.55f), kWhite, text);
+                    dl->AddText(TitleFont(), ts, ImVec2(x + u, y - ts * 0.55f + u), IM_COL32(10, 8, 6, 200), text);
+                    dl->AddText(TitleFont(), ts, ImVec2(x, y - ts * 0.55f), kWhite, text);
                     x -= em * 0.4f;
                 };
-                auto key = [&](const char* text, ImU32 col, bool round) {
+                auto key = [&](const char* text, ImU32 col, bool round) {   // the game's own prompt buttons
                     ImFont* font = s_fontBold ? s_fontBold : ImGui::GetFont();
-                    float ks = em * 0.78f, w = Measure(font, ks, text).x, hh = em * 0.6f, hw = round ? hh : w * 0.5f + em * 0.4f;
+                    float ks = em * 0.78f, w = Measure(font, ks, text).x, hh = em * 0.66f, hw = round ? hh : w * 0.5f + em * 0.45f;
                     ImVec2 c(x - hw, y);
                     if (round)
-                        dl->AddCircleFilled(c, hh, col, 32);
+                        PromptKey(dl, c, hh, text, col);
                     else
-                        dl->AddRectFilled(ImVec2(c.x - hw, y - hh), ImVec2(c.x + hw, y + hh), col, em * 0.25f);
-                    dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, y - ks * 0.54f), IM_COL32_WHITE, text);
+                    {
+                        dl->AddRectFilled(ImVec2(c.x - hw - u, y - hh - u), ImVec2(c.x + hw + u, y + hh + u), IM_COL32(30, 30, 30, 200), em * 0.3f);
+                        dl->AddRectFilledMultiColor(ImVec2(c.x - hw, y - hh), ImVec2(c.x + hw, y + hh), IM_COL32(200, 200, 200, 255),
+                                                    IM_COL32(200, 200, 200, 255), IM_COL32(110, 110, 110, 255), IM_COL32(110, 110, 110, 255));
+                        dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, y - ks * 0.54f), IM_COL32(30, 30, 30, 255), text);
+                    }
                     x -= hw * 2 + em * 0.25f;
                 };
-                const ImU32 keyGrey = IM_COL32(86, 92, 95, 255);
+                const ImU32 keyGrey = IM_COL32(150, 150, 150, 255);
                 if (pad)
                 {
                     words("Back");
                     key(ps ? "O" : "B", IM_COL32(176, 58, 62, 255), true);
                     x -= em * 0.5f;
                     words("Select");
-                    key(ps ? "X" : "A", ps ? IM_COL32(70, 110, 180, 255) : IM_COL32(66, 150, 72, 255), true);
+                    key(ps ? "X" : "A", ps ? IM_COL32(70, 110, 180, 255) : IM_COL32(96, 186, 36, 255), true);
                     x -= em * 0.5f;
                     words("Section");
                     key(ps ? "R1" : "RB", keyGrey, false);
