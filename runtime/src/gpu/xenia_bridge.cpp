@@ -1535,6 +1535,128 @@ namespace
             Hits().clear();
         }
 
+        // A window turned into the scene can't be clipped by a scissor rectangle: its
+        // edges are no longer level, so a rectangle round them lets the bottom corner show
+        // what should be cut off (rows below the frame, the end of a long list). So the
+        // triangles are cut to each draw's clip rectangle while still flat, then turned
+        // into place. Every draw then covers the whole screen.
+        static void ClipAndMap(ImDrawList* dl, const Space& s, const std::vector<float>& depth, float alpha)
+        {
+            const ImVector<ImDrawVert> vtx = dl->VtxBuffer;
+            const ImVector<ImDrawIdx> idx = dl->IdxBuffer;
+            std::vector<ImDrawVert> outV;
+            std::vector<float> outZ;
+            std::vector<ImDrawIdx> outI;
+            outV.reserve(size_t(vtx.Size)), outZ.reserve(size_t(vtx.Size)), outI.reserve(size_t(idx.Size));
+            std::vector<int> remap(size_t(vtx.Size), -1);
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            auto lerp = [](const ImDrawVert& a, const ImDrawVert& b, float t) {
+                ImDrawVert v;
+                v.pos = ImVec2(a.pos.x + (b.pos.x - a.pos.x) * t, a.pos.y + (b.pos.y - a.pos.y) * t);
+                v.uv = ImVec2(a.uv.x + (b.uv.x - a.uv.x) * t, a.uv.y + (b.uv.y - a.uv.y) * t);
+                ImU32 c = 0;
+                for (int sh = 0; sh < 32; sh += 8)
+                {
+                    float ca = float((a.col >> sh) & 0xFF), cb = float((b.col >> sh) & 0xFF);
+                    c |= ImU32(std::lround(ca + (cb - ca) * t)) << sh;
+                }
+                v.col = c;
+                return v;
+            };
+            bool full = false;   // more than 16-bit indices can reach: leave the rest out
+            for (ImDrawCmd& cmd : dl->CmdBuffer)
+            {
+                if (cmd.UserCallback)
+                    continue;
+                const ImVec4 r = cmd.ClipRect;
+                const unsigned first = cmd.IdxOffset, count = cmd.ElemCount, base = cmd.VtxOffset;
+                cmd.IdxOffset = unsigned(outI.size());
+                std::fill(remap.begin(), remap.end(), -1);
+                for (unsigned i = 0; i + 2 < count && !full; i += 3)
+                {
+                    const unsigned ia[3] = { base + idx[int(first + i)], base + idx[int(first + i + 1)], base + idx[int(first + i + 2)] };
+                    const ImDrawVert* t[3] = { &vtx[int(ia[0])], &vtx[int(ia[1])], &vtx[int(ia[2])] };
+                    int inside = 0;
+                    for (const ImDrawVert* v : t)
+                        inside += v->pos.x >= r.x && v->pos.x <= r.z && v->pos.y >= r.y && v->pos.y <= r.w;
+                    const float z = depth[ia[0]];
+                    if (inside == 3)   // the usual case: keep the vertices shared
+                    {
+                        if (outV.size() + 3 > 65535)
+                        {
+                            full = true;
+                            break;
+                        }
+                        for (unsigned a : ia)
+                        {
+                            if (remap[a] < 0)
+                            {
+                                remap[a] = int(outV.size());
+                                outV.push_back(vtx[int(a)]);
+                                outZ.push_back(depth[a]);
+                            }
+                            outI.push_back(ImDrawIdx(remap[a]));
+                        }
+                        continue;
+                    }
+                    // Cut to the rectangle, one side at a time.
+                    ImDrawVert poly[12], next[12];
+                    int n = 3;
+                    for (int k = 0; k < 3; k++)
+                        poly[k] = *t[k];
+                    for (int side = 0; side < 4 && n > 0; side++)
+                    {
+                        auto in = [&](const ImDrawVert& v) {
+                            return side == 0 ? v.pos.x >= r.x : side == 1 ? v.pos.x <= r.z : side == 2 ? v.pos.y >= r.y : v.pos.y <= r.w;
+                        };
+                        auto cross = [&](const ImDrawVert& a, const ImDrawVert& b) {
+                            float edge = side == 0 ? r.x : side == 1 ? r.z : side == 2 ? r.y : r.w;
+                            float pa = side < 2 ? a.pos.x : a.pos.y, pb = side < 2 ? b.pos.x : b.pos.y;
+                            return lerp(a, b, (edge - pa) / (pb - pa));
+                        };
+                        int m = 0;
+                        for (int k = 0; k < n && m < 10; k++)
+                        {
+                            const ImDrawVert &a = poly[k], &b = poly[(k + 1) % n];
+                            if (in(a))
+                            {
+                                next[m++] = a;
+                                if (!in(b))
+                                    next[m++] = cross(a, b);
+                            }
+                            else if (in(b))
+                                next[m++] = cross(a, b);
+                        }
+                        n = m;
+                        for (int k = 0; k < n; k++)
+                            poly[k] = next[k];
+                    }
+                    if (n < 3)
+                        continue;
+                    if (outV.size() + size_t(n) > 65535)
+                    {
+                        full = true;
+                        break;
+                    }
+                    const ImDrawIdx v0 = ImDrawIdx(outV.size());
+                    for (int k = 0; k < n; k++)
+                        outV.push_back(poly[k]), outZ.push_back(z);
+                    for (int k = 1; k + 1 < n; k++)
+                        outI.push_back(v0), outI.push_back(ImDrawIdx(v0 + k)), outI.push_back(ImDrawIdx(v0 + k + 1));
+                }
+                cmd.ElemCount = unsigned(outI.size()) - cmd.IdxOffset;
+                cmd.VtxOffset = 0;
+                cmd.ClipRect = ImVec4(0, 0, screen.x, screen.y);
+            }
+            dl->VtxBuffer.resize(int(outV.size()));
+            if (!outV.empty())
+                memcpy(dl->VtxBuffer.Data, outV.data(), outV.size() * sizeof(ImDrawVert));
+            dl->IdxBuffer.resize(int(outI.size()));
+            if (!outI.empty())
+                memcpy(dl->IdxBuffer.Data, outI.data(), outI.size() * sizeof(ImDrawIdx));
+            for (int i = 0; i < dl->VtxBuffer.Size; i++)
+                MapVerts(dl, i, i + 1, s, outZ[size_t(i)], alpha);
+        }
         // After the menu is drawn: every part to where it floats.
         static void MapParts(ImGuiWindow* root, float alpha)
         {
@@ -1568,35 +1690,23 @@ namespace
                     if (!inOptions)
                         continue;
                     const Space& s = spaces[size_t(s_optionsSpace)];
-                    for (ImDrawCmd& cmd : w->DrawList->CmdBuffer)
-                    {
-                        cmd.ClipRect = MapClip(cmd.ClipRect, s, 0);
-                        if (w == s_optionsWindow)   // room for the row that slides out
-                            cmd.ClipRect.x = std::max(0.0f, cmd.ClipRect.x - s_rowPullDepth * 1.2f),
-                            cmd.ClipRect.z = std::min(ImGui::GetIO().DisplaySize.x, cmd.ClipRect.z + s_rowPullDepth * 1.2f);
-                    }
+                    // Each vertex's depth: a row that slid out sits in front of the slab.
+                    std::vector<float> depth(size_t(w->DrawList->VtxBuffer.Size), 0.0f);
                     if (w == s_optionsWindow)
-                    {
-                        int at = 0;
                         for (const RowPart& r : RowParts())
                         {
-                            if (r.v0 < at || r.v1 > w->DrawList->VtxBuffer.Size)
+                            if (r.v0 < 0 || r.v1 > w->DrawList->VtxBuffer.Size)
                                 continue;
-                            MapVerts(w->DrawList, at, r.v0, s, 0, alpha);
                             auto it = RowPull().find(r.id);
-                            float pull = it != RowPull().end() ? it->second : 0;
-                            MapVerts(w->DrawList, r.v0, r.v1, s, -pull * s_rowPullDepth, alpha);
-                            at = r.v1;
+                            const float z = -(it != RowPull().end() ? it->second : 0) * s_rowPullDepth;
+                            std::fill(depth.begin() + r.v0, depth.begin() + r.v1, z);
                             // The mouse finds a row where it is drawn, slid out or not.
                             ImRect hit = r.rect;
                             hit.ClipWith(w->InnerClipRect);
                             if (hit.GetWidth() > 0 && hit.GetHeight() > 0)
-                                HitsNext().push_back({ hit, s_optionsSpace, -pull * s_rowPullDepth });
+                                HitsNext().push_back({ hit, s_optionsSpace, z });
                         }
-                        MapVerts(w->DrawList, at, w->DrawList->VtxBuffer.Size, s, 0, alpha);
-                    }
-                    else
-                        MapVerts(w->DrawList, 0, w->DrawList->VtxBuffer.Size, s, 0, alpha);
+                    ClipAndMap(w->DrawList, s, depth, alpha);
                     if (w != s_optionsWindow)
                         HitsNext().push_back({ w->OuterRectClipped, s_optionsSpace, 0 });
                 }
@@ -2413,7 +2523,7 @@ namespace
                 }
             }
             s_camC = R(960 + s_look.x, 486 + s_look.y);
-            s_rowPullDepth = 70 * k;
+            s_rowPullDepth = 30 * k;   // slightly, so it stays inside the frame
             s_litRowY = -1;
             s_camD = 1250 * k;
             Spaces().clear();
@@ -2432,7 +2542,7 @@ namespace
                 plateSpace[i] = AddSpace(sp);
             }
             const ImVec2 optLo = R(820, 200), optHi = R(1880, 900);
-            const int optSpace = AddSpace(Space(ImVec2((optLo.x + optHi.x) * 0.5f, (optLo.y + optHi.y) * 0.5f), 480 * k, -30 - swing));
+            const int optSpace = AddSpace(Space(ImVec2((optLo.x + optHi.x) * 0.5f, (optLo.y + optHi.y) * 0.5f), 420 * k, -20 - swing));
             s_tiltOn = true;
             TiltMouse(io);
 
