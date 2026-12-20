@@ -1326,18 +1326,19 @@ namespace
         static inline bool s_rowLit = false;
         // The lit row slides out of the options slab towards you (a drawer): each row's
         // vertices are a range of the options list, with its own depth.
-        struct RowPart { int v0, v1; ImGuiID id; };
+        struct RowPart { int v0, v1; ImGuiID id; ImRect rect; };
         static std::vector<RowPart>& RowParts() { static std::vector<RowPart> v; return v; }
         static std::unordered_map<ImGuiID, float>& RowPull() { static std::unordered_map<ImGuiID, float> m; return m; }
         static inline int s_rowV0 = -1;
         static inline ImGuiID s_rowOpen = 0;
+        static inline ImRect s_rowOpenRect;
         static inline float s_litRowY = -1;   // the lit row's middle, flat
         static inline ImGuiID s_rowLitId = 0;
         static void CloseRowPart()
         {
             if (s_rowV0 >= 0)
                 if (ImDrawList* dl = ImGui::GetWindowDrawList(); dl->VtxBuffer.Size > s_rowV0)
-                    RowParts().push_back({ s_rowV0, dl->VtxBuffer.Size, s_rowOpen });
+                    RowParts().push_back({ s_rowV0, dl->VtxBuffer.Size, s_rowOpen, s_rowOpenRect });
             s_rowV0 = -1;
         }
         static inline ImGuiID s_rowId = 0, s_rowFocus = 0, s_rowFocusNext = 0, s_rowFirst = 0;
@@ -1378,7 +1379,7 @@ namespace
                 s_hint = help;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             CloseRowPart();
-            s_rowV0 = dl->VtxBuffer.Size, s_rowOpen = s_rowId;
+            s_rowV0 = dl->VtxBuffer.Size, s_rowOpen = s_rowId, s_rowOpenRect = ImRect(lo, hi);
             if (s_rowLit)
                 s_litRowY = (lo.y + hi.y) * 0.5f, s_rowLitId = s_rowId;
             float split = lo.x + s_rowWidth * 0.42f;
@@ -1671,6 +1672,7 @@ namespace
             s_rangeDl = nullptr;
         }
         static inline ImVec2 s_mouseRaw{ -FLT_MAX, -FLT_MAX }, s_mouseFlat{ -FLT_MAX, -FLT_MAX };
+        static inline Hit s_heldHit{ ImRect(), -1, 0 };
         static inline bool s_tiltOn = false;
 
         // The mouse in the flat menu's terms: on the nearest part under it (last frame's,
@@ -1683,8 +1685,17 @@ namespace
             if (io.MousePos.x == s_mouseFlat.x && io.MousePos.y == s_mouseFlat.y)
                 return;
             s_mouseRaw = io.MousePos;
+            // A button held (a slider dragged, a press not yet let go): stay on the part it
+            // went down on, also off its edge, so the drag follows the mouse smoothly.
+            const bool held = io.MouseDown[0] || io.MouseDown[1];
+            if (held && s_heldHit.space >= 0 && s_heldHit.space < int(Spaces().size()))
+            {
+                s_mouseFlat = io.MousePos = ImFloor(Spaces()[size_t(s_heldHit.space)].Unproject(s_mouseRaw, s_heldHit.z));
+                return;
+            }
             ImVec2 best = io.MousePos;
             float bestZ = FLT_MAX;
+            Hit bestHit{ ImRect(), -1, 0 };
             bool covered = false;   // over where a part lies flat, but not over a part
             for (const Hit& h : Hits())
             {
@@ -1696,16 +1707,29 @@ namespace
                 {
                     float z = s.World(p, h.z).z;
                     if (z < bestZ)
-                        bestZ = z, best = p;
+                        bestZ = z, best = p, bestHit = h;
                 }
                 covered |= h.rect.Contains(s_mouseRaw);
             }
             if (bestZ == FLT_MAX && covered)
                 best = ImVec2(-FLT_MAX, -FLT_MAX);   // nothing there: no hover
+            // Whole pixels, as ImGui's next frame makes it: otherwise the rounded position
+            // looks like a new mouse position and is mapped again, and the cursor jumps.
+            if (best.x > -FLT_MAX * 0.5f)
+                best = ImFloor(best);
             s_mouseFlat = io.MousePos = best;
+            s_heldHit = bestHit;   // where a press now would go down
             // It moved since this frame's hover test: test again, as ImGui does.
             ImGuiContext& g = *GImGui;
             g.HoveredWindow = g.HoveredWindowUnderMovingWindow = nullptr;
+            static const bool trace = std::getenv("EL_MOUSE_TRACE") != nullptr;
+            if (trace)
+            {
+                char line[200];
+                std::snprintf(line, sizeof(line), "F1 mouse: raw %.0f,%.0f flat %.0f,%.0f space %d z %.1f hits %d nav %d", s_mouseRaw.x, s_mouseRaw.y,
+                              best.x, best.y, bestHit.space, bestHit.z, int(Hits().size()), int(g.NavDisableMouseHover));
+                el::renderer_host::Log(line);
+            }
             if (best.x <= -FLT_MAX * 0.5f)
                 return;
             for (int i = g.Windows.Size - 1; i >= 0; i--)
@@ -1809,6 +1833,11 @@ namespace
                             float pull = it != RowPull().end() ? it->second : 0;
                             MapVerts(w->DrawList, r.v0, r.v1, s, -pull * s_rowPullDepth, alpha);
                             at = r.v1;
+                            // The mouse finds a row where it is drawn, slid out or not.
+                            ImRect hit = r.rect;
+                            hit.ClipWith(w->InnerClipRect);
+                            if (hit.GetWidth() > 0 && hit.GetHeight() > 0)
+                                HitsNext().push_back({ hit, s_optionsSpace, -pull * s_rowPullDepth });
                         }
                         MapVerts(w->DrawList, at, w->DrawList->VtxBuffer.Size, s, 0, alpha);
                     }
@@ -2813,8 +2842,13 @@ namespace
                     want = ImVec2(26, std::clamp((s_litRowY - R(0, 550).y) / k * 0.07f, -26.0f, 26.0f));
                 else
                     want = ImVec2(-26, std::clamp(((200 + s_tabCurrent * 104 + 42) - 550) * 0.07f, -26.0f, 26.0f));
-                s_look.x += (want.x - s_look.x) * ease * 0.5f;
-                s_look.y += (want.y - s_look.y) * ease * 0.5f;
+                // Only with the controller: with the mouse the view keeps still, so what the
+                // cursor points at (or has just clicked) doesn't slide away from under it.
+                if (GImGui->NavDisableMouseHover)
+                {
+                    s_look.x += (want.x - s_look.x) * ease * 0.5f;
+                    s_look.y += (want.y - s_look.y) * ease * 0.5f;
+                }
             }
             s_camC = R(960 + s_look.x, 486 + s_look.y);
             s_rowPullDepth = 70 * k;
