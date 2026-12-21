@@ -59,22 +59,25 @@ those blocks that says "Eat Lead" may really mean the older game. Eat Lead's own
   = after the dead zone; control 1 = right X, 3 = right Y). The player's control script reads the
   right stick from lr 0x8224CBDC.
 
-## 5. Mouse aim (unfinished)
+## 5. Frame rate and mouse aim
 
-`el_mouselook.cpp` is off for players: `options.cpp` forces `mouse_native` off for EL, so the mouse
-acts as the right stick. `EL_NATIVE_LOOK_TEST=1` turns the unfinished code on in a test run.
+**Frame rate** (`el_fps.cpp`, its header has the addresses). The engine steps by a fixed number of
+1/600 s ticks a frame (20 at 30 FPS). There are two copies: the plain one, which the loops read once
+before they start, and one times the time scale, which the level and the scripts use. Both are set
+every frame. Measured, 1 s walk: 2.86 at 30 FPS, 3.06 at 144 (5.3 at 60 before the fix).
 
-What is known: the view is the script variables `022F 1E450004` (heading, degrees) and
-`022F 7D690005` (pitch, -48..44), copied each frame into the camera layer (0x825CF480 +96 / +100,
-heading - 5, written by `sub_82172020`; `sub_82172218` orbits the camera from it). Writing the
-heading, pitch, `0215 1C9D0000` (relative yaw) or `033F 5C2F0007` / `37CD0008` (this frame's turn)
-doesn't last: the next frame is worked out from the stick again. Memory snapshots found no other
-copy of the turn (degrees, radians, sin / cos, quaternions, binary angles). The stick curve: 0.25 ->
-0.311 deg a frame, 0.5 -> 0.665, 1.0 -> 3.1725 (the cap); pitch about 2.01 at full stick. The game
-reads it about 40 times a second.
+**Looking** (`el_mouselook.cpp`). The game's scripts are trees of nodes: `sub_821882B0` runs an
+assignment (+12 operator, +16 target, +20 expression; virtual +52 reads, +108 writes). The camera's
+update (`sub_8222F428`) runs a script event that stores this frame's turn and tilt in degrees in
+local variables. That is where the stick's turn is scaled by the frame's length (it was a fixed angle
+a frame) and the mouse's exact angle is added. The script then hands the engine the wanted angles,
+and `sub_82172020` moves the camera there at 180 degrees a second at most; the mouse's part is
+applied to the camera's angle at once, never past the wanted one.
+Measured: the stick turns 10.69 degrees in 0.5 s at 30, 60 and 144 FPS; 682 counts turn 45.012
+degrees in one frame, also while aiming.
 
-The user was offered: feed the stick reading the exact value for the mouse's angle (1:1 but capped
-at about 127 degrees a second), or keep digging. Waiting on their answer.
+Not checked: slow motion, turrets, cover, boss fights, and scripts that may count frames themselves.
+Any other script doing "a fixed amount every frame" can be found the same way (EL_VAR_LOG=1).
 
 ## 6. Testing on the user's PC
 
@@ -83,7 +86,10 @@ at about 127 degrees a second), or keep digging. Waiting on their answer.
   run never takes the real mouse.
 - Gameplay: `EL_AUTOPRESS_DELAY=8` with `WAIT:37,START,WAIT:5,A,WAIT:5,A,WAIT:5,A,WAIT:5,A,WAIT:30`
   loads the save (about 95-105 s in).
-- Steps: `MOUSE:x:y`, `LOOK:RIGHT:t`, `MOVE:UP:t`, `HOLD:LT:t`, `HOLD:RT:t`, `CHEATS:n` (2 = ammo),
+- **Never test with the user's save or controller.** Pass `--hdd` with a copy of `game/hdd`, and set
+  `EL_NO_PADS=1` (their controller drives a test window even in the background). `FPS:n` writes to
+  `eatlead.ini`, so put that back; `EL_FPS=n` sets the rate for one run.
+- Steps: `HOLD:LT:t:x:y` (moves the mouse half-way through), `MOUSE:x:y`, `LOOK:RIGHT:t`, `MOVE:UP:t`, `HOLD:LT:t`, `HOLD:RT:t`, `CHEATS:n` (2 = ammo),
   `FOV:n`, `PROMPTS:n`, `SNAP` (guest memory to memsnap_N.bin, 540 MB each), `WATCH:secs:addr...`
   (write watchpoints, writers in the log), `CAMSCAN` / `CAMSCAN:PAD`, `MENU`, `EXIT`.
 - Resolve `exe:` offsets with `tools/resolve_profile.py` `load_map` on `build/runtime/EatLeadRecomp.map`.

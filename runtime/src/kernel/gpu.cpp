@@ -825,6 +825,7 @@ namespace el::fnc { void FrameTick(); }
 
 #if GAME_FR || GAME_LP2 || GAME_EL
 namespace el::prompts { void OnFrame(); }
+namespace el { void ElFrameStep(); }
 #endif
 
 // Frame pacing over the last stretch: how far apart the frames were, in whole
@@ -888,6 +889,9 @@ static void NotePerformance()
 #endif
 #if GAME_FNC
     el::fnc::FrameTick();
+#endif
+#if GAME_EL
+    el::ElFrameStep();   // el_fps.cpp: the game's step follows the frame rate
 #endif
     using clock = std::chrono::steady_clock;
     static clock::time_point start, last;

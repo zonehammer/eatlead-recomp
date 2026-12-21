@@ -48,6 +48,7 @@
 //   TAP:DOWN:0.3        a quick tap (0.08 s), the next step 0.3 s after it
 //   WAIT:5              nothing for 5 s
 //   HOLD:RT:3           hold a button (or LT / RT) for 3 s
+//   HOLD:LT:3:100:0      ... and move the mouse by those counts half-way
 //   MOVE:UP:3           left stick UP / DOWN / LEFT / RIGHT for 3 s
 //   LOOK:LEFT:1         right stick likewise
 //   MENU                open or close the F1 menu
@@ -67,6 +68,13 @@
 
 // EL_AUTOPRESS MOUSE steps, for TakeLookDelta.
 static std::atomic<int> s_testMouseX{ 0 }, s_testMouseY{ 0 };
+
+// EL_NO_PADS=1: ignore real controllers, so a test run is driven by EL_AUTOPRESS alone.
+static bool NoPads()
+{
+    static const bool off = std::getenv("EL_NO_PADS") != nullptr;
+    return off;
+}
 
 namespace el
 {
@@ -198,11 +206,13 @@ namespace el
                         step.seconds = std::atof(part[2].c_str());
                         ok = Button(part[1], step.bits, step.trigger);
                     }
-                    else if (part[0] == "HOLD" && part.size() == 3)
+                    else if (part[0] == "HOLD" && (part.size() == 3 || part.size() == 5))   // HOLD:LT:2:x:y: the mouse too, half-way
                     {
                         step.kind = Kind::Hold;
                         step.seconds = std::atof(part[2].c_str());
                         ok = Button(part[1], step.bits, step.trigger);
+                        if (part.size() == 5)
+                            step.mouseX = std::atoi(part[3].c_str()), step.mouseY = std::atoi(part[4].c_str());
                     }
                     else if ((part[0] == "MOVE" || part[0] == "LOOK") && part.size() == 3)
                     {
@@ -317,6 +327,13 @@ namespace el
                         bits |= st.bits;
                         if (st.trigger & 1) lt = 255;
                         if (st.trigger & 2) rt = 255;
+                    }
+                    static size_t s_movedMouse = size_t(-1);   // HOLD's mouse part, once a step
+                    if (st.kind == Kind::Hold && (st.mouseX || st.mouseY) && t >= st.seconds / 2 && s_movedMouse != i)
+                    {
+                        s_movedMouse = i;
+                        s_testMouseX += st.mouseX;
+                        s_testMouseY += st.mouseY;
                     }
                     if (st.kind == Kind::Move)
                         lx = int16_t(st.dx * 32767), ly = int16_t(st.dy * 32767);
@@ -878,6 +895,8 @@ namespace el
         {
             if (!SDL_IsGameController(deviceIndex))
                 return;
+            if (NoPads())
+                return;
             SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(deviceIndex);
             std::lock_guard lock(s_sdlLock);
             for (auto& slot : s_sdl)
@@ -1047,7 +1066,7 @@ namespace el
         {
             static std::atomic<uint64_t> s_retryAt[4];
             uint64_t now = uint64_t(GetTickCount64());
-            if (user >= 4 || now < s_retryAt[user].load(std::memory_order_relaxed))
+            if (NoPads() || user >= 4 || now < s_retryAt[user].load(std::memory_order_relaxed))
                 return false;
             if (XInputGetState(user, &s) == ERROR_SUCCESS)
                 return true;
