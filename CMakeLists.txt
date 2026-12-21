@@ -203,6 +203,9 @@ if(WIN32)
     # The menus' fonts (assets/fonts, SIL Open Font License, with their licences).
     add_custom_command(TARGET EatLeadLauncher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts $<TARGET_FILE_DIR:EatLeadLauncher>/fonts)
+    # Matt in ink, for the comic look (assets/comic).
+    add_custom_command(TARGET EatLeadLauncher POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/comic $<TARGET_FILE_DIR:EatLeadLauncher>/comic)
     target_link_libraries(EatLeadLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi d3d11 d3dcompiler dwmapi gdiplus)
     if(EL_HAVE_SDL)   # controllers in the launcher, as in the game
         target_link_libraries(EatLeadLauncher PRIVATE SDL2::SDL2-static)

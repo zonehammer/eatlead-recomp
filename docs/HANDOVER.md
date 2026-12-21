@@ -111,15 +111,24 @@ Not checked: slow motion, turrets, cover, boss fights, later levels.
 
 ## 7. UI
 
-- Agreed look (20 Dec 2026, from mock-ups): floating slabs, section plates on the left turned in,
-  options panel on the right turned back, brown plates, gunmetal frame with bullet holes, orange
-  trim, a 3D blueprint city behind. Drawer motion, no wobble. Teko and Saira Semi Condensed (OFL,
-  licences in `assets/fonts`).
-- `runtime/src/ui/menu3d.h` is shared by the F1 menu and the launcher (GPU-drawn,
-  `launcher/gpu_window.h`). The F1 options window is clipped flat, then projected (`ClipAndMap` in
-  `xenia_bridge.cpp`).
+- Look agreed 21 Dec 2026, from four mock-ups (`_work/mock2`, `c.html`): **an action comic**. The user
+  found the slabs in a 3D blueprint city before it "just too generic" and wanted fun, alive and in
+  the game's spirit. Sunburst and dots, inked boxes a little askew, sound effects, flying shells, and
+  Matt with a wisecrack for every section (`kLines` in `comic.h`: three each, taking turns).
+- `runtime/src/ui/comic.h` is shared by the launcher and the F1 menu; `menu3d.h` keeps the button
+  prompts and the steel look of the pop-ups and the on-screen keyboard. `assets/comic/matt.png` is
+  inked from the user's own icon artwork; no game art.
+- The F1 menu's middle is a window onto the running game (`PageWithWindow`: the page is drawn with a
+  hole), so options show their effect at once. In the launcher Matt stands there.
+- Each part is laid out flat and tilted afterwards (`comic::Tilt`); the mouse is mapped back
+  (`TiltMouse`, `Pick`). F1's options are ordinary ImGui, clipped flat, then tilted (`ClipAndMap`).
 - F1 controller moves: `FeedPad` and `Stop()` in `gpu/xenia_bridge.cpp`. Call `Stop()` after any new
-  control that isn't a `Row...` one. `EL_MENU_TRACE=1` logs the cursor.
+  control that isn't a `Row...` one. `EL_MENU_TRACE=1` logs the cursor. Plain ImGui text or controls on
+  the options card go inside a `CardText`.
+- Fonts: `comic.h` looks for Bangers, Anton and Barlow Condensed (all OFL) and falls back to Teko and
+  Saira while they aren't in `assets/fonts`.
+- Pictures: `EatLeadLauncher.exe --snapshot out.png <section> <row> [list]`.
+- `keybinds.h` still has another game's action names (anchor, harmonizer, night vision).
 
 ## 8. Button prompts
 

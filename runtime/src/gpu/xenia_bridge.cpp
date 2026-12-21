@@ -84,7 +84,7 @@
 #include "xenia/ui/immediate_drawer.h"
 #include "third_party/imgui/imgui.h"
 #include "third_party/imgui/imgui_internal.h"
-#include "ui/menu3d.h"
+#include "ui/comic.h"
 #endif
 
 DECLARE_bool(log_to_stdout);
@@ -402,7 +402,8 @@ namespace
     // The settings overlay's fonts: a real UI font rasterised large (Xenia's
     // own is a 10 px bitmap font, blurry when scaled up), regular + bold.
     constexpr float kOverlayFontPx = 32.0f;
-    using namespace el::menu3d;   // the menu's drawing, shared with the launcher (ui/menu3d.h)
+    using namespace el::menu3d;   // the pop-ups' and the keyboard's drawing (ui/menu3d.h)
+    namespace comic = el::comic;  // the F1 menu's: a page of an action comic, as the launcher (ui/comic.h)
     // The menus' fonts ship next to the exe (fonts/, SIL Open Font License): Saira Semi
     // Condensed for text, Teko for headings. The system's UI font if they are missing.
     void LoadOverlayFonts(ImGuiIO& io)
@@ -464,6 +465,11 @@ namespace
         s_fontTitle = add(bold, 2);
         if (!s_fontTitle)
             s_fontTitle = s_fontBold;
+        // The comic look's (SIL Open Font License as well).
+        comic::s_shout = add(dir + "Bangers-Regular.ttf", 3);
+        comic::s_title = add(dir + "Anton-Regular.ttf", 4);
+        comic::s_body = add(dir + "BarlowCondensed-Bold.ttf", 2);
+        comic::s_talk = add(dir + "BarlowCondensed-ExtraBoldItalic.ttf", 2);
         s_fontHead = add(heading, 4);
         if (!s_fontHead)
             s_fontHead = s_fontTitle;
@@ -834,26 +840,30 @@ namespace
             Row("Unlocked");
             {
                 // A bar for the score under the count.
-                ImVec2 at(s_valueX, s_rowAt.y - ImGui::GetFontSize() * 0.12f);
+                ImVec2 at(s_valueX, s_rowAt.y - ImGui::GetFontSize() * 0.7f);
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddText(ImVec2(s_valueX + (s_valueW - ImGui::CalcTextSize(summary).x) * 0.5f, s_rowAt.y - ImGui::GetFontSize() * 1.48f),
-                            kWhite, summary);
+                const float vs = ImGui::GetFontSize() * 1.55f;
+                dl->AddText(comic::Body(), vs, ImVec2(s_valueX + (s_valueW - Measure(comic::Body(), vs, summary).x) * 0.5f, s_rowAt.y - ImGui::GetFontSize() * 2.6f),
+                            comic::kDeepRed, summary);
                 if (total)
-                    dl->AddLine(at, ImVec2(at.x + s_valueW * score / total, at.y), kTealLit, std::max(2.0f, ImGui::GetFontSize() * 0.15f));
+                    dl->AddLine(at, ImVec2(at.x + s_valueW * score / total, at.y), comic::kRed, std::max(2.0f, ImGui::GetFontSize() * 0.15f));
             }
             bool popups = el::options::AchievementPopups();
             if (RowCheck("Pop-ups", &popups, "Shows a pop-up when you unlock an achievement."))
                 el::options::SetAchievementPopups(popups);
             EndRows();
             ImGui::Spacing();
-            ImGui::BeginChild("##achievements", ImVec2(0, 0), true, ImGuiWindowFlags_NoNav);
+            const float side = ImGui::GetFontSize() * 2.1f;   // inside the card, as the rows
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + side);
+            ImGui::BeginChild("##achievements", ImVec2(ImGui::GetContentRegionAvail().x - side, 0), false, ImGuiWindowFlags_NoNav);
+            ImGui::SetWindowFontScale(1.35f);
             Scroll();
             for (auto& a : list)
             {
                 if (auto* icon = AchievementIcon(a.imageId))
                 {
                     ImVec4 tint = a.unlocked ? ImVec4(1, 1, 1, 1) : ImVec4(0.35f, 0.35f, 0.35f, 1);
-                    ImGui::Image(reinterpret_cast<ImTextureID>(icon), ImVec2(28 * scale, 28 * scale), ImVec2(0, 0),
+                    ImGui::Image(reinterpret_cast<ImTextureID>(icon), ImVec2(36 * scale, 36 * scale), ImVec2(0, 0),
                                  ImVec2(1, 1), tint);
                     ImGui::SameLine();
                 }
@@ -865,7 +875,11 @@ namespace
                     ImGui::TextDisabled("%s  (%uG)", hide ? "Secret achievement" : a.name.c_str(), a.gamerscore);
                 const std::string& text = a.unlocked ? a.description : a.lockedDescription;
                 if (!hide && !text.empty())
+                {
+                    ImGui::PushTextWrapPos(0);
                     ImGui::TextDisabled("%s", text.c_str());
+                    ImGui::PopTextWrapPos();
+                }
                 if (a.unlocked && a.unlockTime)
                 {
                     std::time_t t = std::time_t(a.unlockTime);
@@ -885,14 +899,39 @@ namespace
                 ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + s_padScroll, 0.0f, ImGui::GetScrollMaxY()));
         }
 
+        // Plain text and ImGui's own controls on the options card: inside its edges, and large
+        // enough to read beside the option rows.
+        struct CardText
+        {
+            const float side = ImGui::GetFontSize() * 2.3f;
+            CardText()
+            {
+                ImGui::Indent(side);
+                ImGui::PushFont(comic::Body());
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(2.0f, side * 0.05f));
+                ImGui::SetWindowFontScale(1.45f);
+            }
+            ~CardText()
+            {
+                ImGui::SetWindowFontScale(1);
+                ImGui::PopStyleVar();
+                ImGui::PopFont();
+                ImGui::Unindent(side);
+            }
+        };
+
         // Keyboard bindings: click an action, press a key. Right click clears it.
         static void DrawKeyboard()
         {
             namespace kb = el::keybinds;
             static int capture = -1;
             static bool held[kb::kKeyCount];
-            const bool openKeys = ImGui::CollapsingHeader("Keyboard and mouse bindings");
-            Stop();
+            static bool openKeys = false;
+            BeginRows("bindings");
+            if (RowButton("Key bindings", "Change", "Which key or mouse button does what."))
+                openKeys = !openKeys;
+            EndRows();
+            const CardText text;
             if (!openKeys)
             {
                 capture = -1;
@@ -925,9 +964,9 @@ namespace
                     ImGui::TextUnformatted(kb::kActions[i].label);
                     ImGui::TableNextColumn();
                     std::string keys = el::options::KeyBinding(i);
-                    std::string text = capture == i ? "Press a key..." : keys.empty() ? "NONE" : keys;
-                    text += "##key" + std::to_string(i);
-                    if (ImGui::Button(text.c_str(), ImVec2(ImGui::GetFontSize() * 9, 0)))
+                    std::string bound = capture == i ? "Press a key..." : keys.empty() ? "NONE" : keys;
+                    bound += "##key" + std::to_string(i);
+                    if (ImGui::Button(bound.c_str(), ImVec2(ImGui::GetFontSize() * 6, 0)))
                     {
                         capture = capture == i ? -1 : i;
 #if XE_PLATFORM_WIN32
@@ -962,13 +1001,14 @@ namespace
                     for (int c = 0; c < kb::kPadChoiceCount; c++)
                         if (bound == kb::kPadChoices[c].name)
                             pick = c;
-                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
                     std::string id = "##mouse" + std::to_string(b);
                     const bool openList = ImGui::BeginCombo(id.c_str(), kb::kPadChoices[pick].label);
                     if (!openList)
                         Stop(b % 2);
                     else
                     {
+                        ImGui::SetWindowFontScale(1.45f);
                         if (b % 2 == 0)
                             s_stopNow++;   // counted, so the order doesn't shift while the list is open
                         for (int c = 0; c < kb::kPadChoiceCount; c++)
@@ -988,8 +1028,9 @@ namespace
                 capture = -1;
             }
             Stop();
-            ImGui::SameLine();
+            ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 1.6f);
             ImGui::TextDisabled("Click, then press a key; right click clears. Two keys: eatlead.ini key_* = Q, F");
+            ImGui::PopTextWrapPos();
         }
 
         // Photo mode's controls (bottom left) and messages such as "Screenshot saved"
@@ -1154,6 +1195,31 @@ namespace
             st.ScaleAllSizes(scale / 1.5f);
         }
 
+        // Ink on paper, for the settings page and what opens from it.
+        static void ComicColours()
+        {
+            ImGuiStyle& st = ImGui::GetStyle();
+            ImVec4* c = st.Colors;
+            auto col = [](ImU32 v, float a = 1) { ImVec4 f = ImGui::ColorConvertU32ToFloat4(v); f.w = a; return f; };
+            const ImVec4 ink = col(comic::kInk), paper = col(comic::kPaper), yellow = col(comic::kYellow), red = col(comic::kRed);
+            c[ImGuiCol_Text] = ink;
+            c[ImGuiCol_TextDisabled] = col(comic::kInk, 0.68f);
+            for (int i : { ImGuiCol_WindowBg, ImGuiCol_PopupBg, ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBg, ImGuiCol_TitleBgActive })
+                c[i] = paper;
+            c[ImGuiCol_Border] = ink;
+            for (int i : { ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive, ImGuiCol_Header,
+                           ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive })
+                c[i] = yellow;
+            for (int i : { ImGuiCol_CheckMark, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_PlotHistogram, ImGuiCol_NavHighlight })
+                c[i] = red;
+            c[ImGuiCol_Separator] = col(comic::kInk, 0.3f);
+            c[ImGuiCol_ScrollbarGrab] = c[ImGuiCol_ScrollbarGrabHovered] = ink;
+            c[ImGuiCol_ScrollbarGrabActive] = red;
+            c[ImGuiCol_ModalWindowDimBg] = col(comic::kInk, 0.6f);
+            st.PopupBorderSize = std::max(3.0f, ImGui::GetFontSize() * 0.25f);
+            st.WindowPadding = ImVec2(ImGui::GetFontSize() * 0.9f, ImGui::GetFontSize() * 0.7f);
+        }
+
         // ---- Option rows: label, thin rule, centred value; the selected row lights up ----
         static inline ImVec2 s_rowAt;            // the next row's top left
         static inline float s_rowWidth = 0, s_valueX = 0, s_valueW = 0;
@@ -1181,18 +1247,22 @@ namespace
         static inline std::string s_cursorOn;           // the option under the cursor, for the trace
         static inline const char* s_hint = nullptr;   // the lit row's help, for the hint bar
 
-        static constexpr float kRowH = 3.3f;
+        static constexpr float kRowH = 3.15f;
         static constexpr float kValueEm = 1.4f;   // value text, in ems   // an option row's height, in ems
         static bool BeginRows(const char* id)
         {
             ImGui::PushID(id);
+            // Room at the sides for the lit row's strip, which is wider than the card.
+            const float side = ImGui::GetFontSize() * 2.1f;
             s_rowAt = ImGui::GetCursorScreenPos();
-            s_rowWidth = ImGui::GetContentRegionAvail().x;
+            s_rowAt.x += side;
+            s_rowWidth = ImGui::GetContentRegionAvail().x - side * 2;
             return true;
         }
         static void EndRows()
         {
             CloseRowPart();
+            s_rowAt.x -= ImGui::GetFontSize() * 2.1f;
             ImGui::SetCursorScreenPos(s_rowAt);
             ImGui::Dummy(ImVec2(1, 1));
             ImGui::PopID();
@@ -1216,10 +1286,16 @@ namespace
             s_rowV0 = dl->VtxBuffer.Size, s_rowOpen = s_rowId, s_rowOpenRect = ImRect(lo, hi);
             if (s_rowLit)
                 s_litRowY = (lo.y + hi.y) * 0.5f, s_rowLitId = s_rowId;
-            float split = lo.x + s_rowWidth * 0.42f;
-            Plate(dl, lo, ImVec2(hi.x, hi.y - u), s_rowLit, false);
-            float size = em * 1.55f;
-            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.7f, lo.y + (h - size) * 0.5f), s_rowLit ? kInk : kWhite, label);
+            const float split = lo.x + s_rowWidth * 0.45f;
+            if (s_rowLit)   // a yellow strip slapped over the card
+                comic::Box(dl, ImVec2(lo.x - em * 1.4f, lo.y), ImVec2(hi.x + em * 1.4f, hi.y - em * 0.25f), comic::kYellow, em * 0.27f, em * 0.25f);
+            else
+                for (float x = lo.x + em * 0.2f; x < hi.x - em * 0.4f; x += em * 0.9f)
+                    dl->AddRectFilled(ImVec2(x, hi.y - em * 0.1f), ImVec2(x + em * 0.5f, hi.y + em * 0.08f), IM_COL32(18, 14, 20, 60));
+            float size = em * 1.75f;
+            if (float w = Measure(comic::Body(), size, label).x, room = split - lo.x - em * 0.8f; w > room)
+                size *= room / w;
+            dl->AddText(comic::Body(), size, ImVec2(lo.x + em * 0.4f, lo.y + (h - size) * 0.5f - em * 0.1f), comic::kInk, label);
             s_valueX = split + em * 0.4f;
             s_valueW = hi.x - s_valueX - em * 0.2f;
             ImGui::SetCursorScreenPos(ImVec2(s_valueX, lo.y + (h - ImGui::GetFrameHeight()) * 0.5f));
@@ -1269,18 +1345,17 @@ namespace
         static void RowValue(const char* text, bool dimmed = false)
         {
             float em = ImGui::GetFontSize();
-            const float vs = em * kValueEm;
-            float y = s_rowAt.y - em * kRowH + (em * kRowH - vs * 1.1f) * 0.5f, arrow = em * 1.8f;
-            float w = Measure(ImGui::GetFont(), vs, text).x, room = s_valueW - arrow * 2;
+            float vs = em * 1.65f;
+            const float cy = s_rowAt.y - em * kRowH * 0.5f - em * 0.1f, arrow = em * 1.8f, room = s_valueW - arrow * 2;
+            float w = Measure(comic::Body(), vs, text).x;
+            if (w > room)   // a long value gets smaller, not cut off
+                vs *= room / w, w = room;
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            ImVec2 lo(s_valueX + arrow, y - em * 0.4f), hi(s_valueX + s_valueW - arrow, y + vs * 1.4f);
-            dl->PushClipRect(lo, hi, true);
-            dl->AddText(ImGui::GetFont(), vs, ImVec2(lo.x + std::max(0.0f, (room - w) * 0.5f), y),
-                        s_rowLit ? (dimmed ? IM_COL32(120, 104, 84, 255) : kInk) : dimmed ? IM_COL32(150, 138, 122, 255) : kWhite, text);
-            dl->PopClipRect();
-            ImU32 col = s_rowLit ? IM_COL32(110, 80, 54, 255) : IM_COL32(190, 170, 140, 110);
-            Chevrons(dl, ImVec2(s_valueX + arrow * 0.5f, y + vs * 0.58f), em * 0.5f, -1, col);
-            Chevrons(dl, ImVec2(s_valueX + s_valueW - arrow * 0.5f, y + vs * 0.58f), em * 0.5f, 1, col);
+            dl->AddText(comic::Body(), vs, ImVec2(s_valueX + arrow + (room - w) * 0.5f, cy - vs * 0.54f),
+                        dimmed ? IM_COL32(18, 14, 20, 130) : comic::kDeepRed, text);
+            const ImU32 col = s_rowLit ? comic::kInk : IM_COL32(18, 14, 20, 60);
+            comic::Arrow(dl, ImVec2(s_valueX + arrow * 0.5f, cy), em * 0.5f, -1, col);
+            comic::Arrow(dl, ImVec2(s_valueX + s_valueW - arrow * 0.5f, cy), em * 0.5f, 1, col);
         }
 
         static bool RowCheck(const char* label, bool* v, const char* help = nullptr)
@@ -1331,6 +1406,8 @@ namespace
             ImGui::PopStyleColor(4);
             if (open)
             {
+                ImGui::PushFont(comic::Body());
+                ImGui::SetWindowFontScale(1.5f);
                 for (int i = 0; i < count; i++)
                 {
                     ImGui::PushID(i);
@@ -1340,6 +1417,7 @@ namespace
                         ImGui::SetItemDefaultFocus();
                     ImGui::PopID();
                 }
+                ImGui::PopFont();
                 ImGui::EndCombo();
             }
             bool changed = pick != *index;
@@ -1369,46 +1447,47 @@ namespace
             ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             float inner = b.x - a.x - 4, grab = std::min(std::max(inner / (hi - lo + 1), ImGui::GetStyle().GrabMinSize), inner);
             float x0 = a.x + 2 + grab * 0.5f, x1 = b.x - 2 - grab * 0.5f, y = (a.y + b.y) * 0.5f;
-            float x = x0 + (x1 - x0) * float(*v - lo) / float(hi - lo), u = std::max(1.0f, em / 16.0f);
+            const float x = x0 + (x1 - x0) * float(*v - lo) / float(hi - lo);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(20, 14, 10, 200), 5 * u);
-            dl->AddLine(ImVec2(x0, y + 2 * u), ImVec2(x1, y + 2 * u), IM_COL32(255, 240, 210, 50), u);
-            dl->AddLine(ImVec2(x0, y), ImVec2(x, y), s_rowLit ? IM_COL32(150, 106, 60, 255) : kTeal, 3 * u);
-            Node(dl, ImVec2(x, y), em * (s_rowLit ? 0.36f : 0.3f), s_rowLit);
+            const float t = em * 0.3f, ink = em * 0.2f;
+            dl->AddRectFilled(ImVec2(x0 - t - ink, y - t - ink), ImVec2(x1 + t + ink, y + t + ink), comic::kInk, t + ink);
+            dl->AddRectFilled(ImVec2(x0 - t, y - t), ImVec2(x1 + t, y + t), IM_COL32_WHITE, t);
+            dl->AddRectFilled(ImVec2(x0 - t, y - t), ImVec2(std::max(x, x0 + t), y + t), comic::kRed, t);
+            dl->AddCircleFilled(ImVec2(x, y), em * (s_rowLit ? 0.98f : 0.8f), comic::kInk, 32);
+            dl->AddCircleFilled(ImVec2(x, y), em * (s_rowLit ? 0.72f : 0.57f), s_rowLit ? IM_COL32_WHITE : comic::kYellow, 32);
             char text[32];
             std::snprintf(text, sizeof(text), format, *v);
-            float tw = Measure(ImGui::GetFont(), em * kValueEm, text).x;
-            dl->AddText(ImGui::GetFont(), em * kValueEm, ImVec2(s_valueX + s_valueW - em * 0.3f - tw, y - em * kValueEm * 0.55f), s_rowLit ? kInk : kWhite, text);
+            const float vs = em * 1.65f, tw = Measure(comic::Body(), vs, text).x;
+            dl->AddText(comic::Body(), vs, ImVec2(s_valueX + s_valueW - em * 0.3f - tw, y - vs * 0.54f), comic::kInk, text);
             return changed;
         }
 
-        // A small steel plate with a cut corner; rust red for leaving the game.
-        static bool CutButton(const char* label, bool orange = false)
+        // An inked box; red for leaving the game.
+        static inline bool s_rowButton = false;   // the button being drawn sits in a row
+        static bool CutButton(const char* label, bool red = false)
         {
-            float em = ImGui::GetFontSize(), size = em * 0.95f, h = em * 1.7f, cut = em * 0.4f;
-            float tw = Measure(TitleFont(), size, label).x;
-            ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 1.6f, h), hi(lo.x + sz.x, lo.y + h);
-            bool pressed = ImGui::InvisibleButton(label, sz);
-            bool hot = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+            const float em = ImGui::GetFontSize(), size = em * 1.5f, h = em * 2.2f;
+            const float tw = Measure(comic::Body(), size, label).x;
+            const ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 1.9f, h), hi(lo.x + sz.x, lo.y + h);
+            const bool pressed = ImGui::InvisibleButton(label, sz);
+            const bool hot = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            if (hot)
-                for (int i = 1; i <= 3; i++)
-                    dl->AddRectFilled(ImVec2(lo.x - i * 2.0f, lo.y - i * 2.0f), ImVec2(hi.x + i * 2.0f, hi.y + i * 2.0f),
-                                      IM_COL32(255, 150, 50, 26), cut);
-            Steel(dl, lo, hi, cut, false);
-            if (orange)
-                dl->AddRectFilled(ImVec2(lo.x + cut, hi.y - em * 0.22f), ImVec2(hi.x - cut, hi.y - em * 0.08f), IM_COL32(214, 86, 30, 255));
-            if (hot)
-                dl->AddRect(lo, hi, IM_COL32(232, 144, 42, 255), cut * 0.6f, 0, std::max(1.5f, em / 9));
-            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.8f, lo.y + (h - size) * 0.5f + 2), IM_COL32(8, 8, 8, 200), label);
-            dl->AddText(TitleFont(), size, ImVec2(lo.x + em * 0.8f, lo.y + (h - size) * 0.5f), IM_COL32(240, 239, 236, 255), label);
+            const bool dark = red || (s_rowButton && s_rowLit);
+            comic::Box(dl, lo, hi, dark ? comic::kRed : hot ? comic::kYellow : comic::kPaper, em * 0.23f, em * (hot ? 0.3f : 0.2f));
+            if (hot && red)
+                dl->AddRect(ImVec2(lo.x + em * 0.35f, lo.y + em * 0.35f), ImVec2(hi.x - em * 0.35f, hi.y - em * 0.35f), comic::kYellow, 0, 0, em * 0.14f);
+            dl->AddText(comic::Body(), size, ImVec2(lo.x + em * 0.95f, lo.y + (h - size) * 0.5f - em * 0.06f), dark ? IM_COL32_WHITE : comic::kInk, label);
             return pressed;
         }
         static bool RowButton(const char* label, const char* button, const char* help = nullptr)
         {
             Row(label, help);
             ImGui::PushID(label);
+            const float em = ImGui::GetFontSize();
+            ImGui::SetCursorScreenPos(ImVec2(s_valueX, s_rowAt.y - em * (kRowH + 2.2f) * 0.5f - em * 0.1f));
+            s_rowButton = true;
             bool pressed = CutButton(button);
+            s_rowButton = false;
             RowItem();
             ImGui::PopID();
             return pressed;
@@ -1419,14 +1498,15 @@ namespace
             float em = ImGui::GetFontSize();
             ImGui::SetCursorScreenPos(ImVec2(s_rowAt.x + em * 0.4f, s_rowAt.y + em * 0.25f));
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(ImVec4(0.98f, 0.66f, 0.30f, 1.0f), "%s", text);   // thermal orange: needs attention
+            ImGui::TextColored(ImVec4(0.78f, 0.12f, 0.06f, 1.0f), "%s", text);   // red: needs attention
             ImGui::PopTextWrapPos();
-            s_rowAt.y = ImGui::GetItemRectMax().y + em * 0.35f;
+            s_rowAt.y = ImGui::GetItemRectMax().y + em * 0.5f;
         }
 
 
         // The parts drawn this frame: vertex ranges of a draw list, whole windows, and the
         // places the mouse can land on.
+        using Space = comic::Tilt;   // how each part lies on the page
         struct Mapped { ImDrawList* dl; int v0, v1, space; float z; };
         struct Hit { ImRect rect; int space; float z; };
         static std::vector<Space>& Spaces() { static std::vector<Space> v; return v; }
@@ -1655,7 +1735,7 @@ namespace
             if (!outI.empty())
                 memcpy(dl->IdxBuffer.Data, outI.data(), outI.size() * sizeof(ImDrawIdx));
             for (int i = 0; i < dl->VtxBuffer.Size; i++)
-                MapVerts(dl, i, i + 1, s, outZ[size_t(i)], alpha);
+                comic::MapVerts(dl, i, i + 1, s, outZ[size_t(i)], alpha);
         }
         // After the menu is drawn: every part to where it floats.
         static void MapParts(ImGuiWindow* root, float alpha)
@@ -1671,11 +1751,11 @@ namespace
                         continue;
                     int vi = int(cmd.VtxOffset) + int(m.dl->IdxBuffer[int(cmd.IdxOffset)]);
                     if (vi >= m.v0 && vi < m.v1)
-                        cmd.ClipRect = MapClip(cmd.ClipRect, spaces[size_t(m.space)], m.z);
+                        cmd.ClipRect = comic::MapClip(cmd.ClipRect, spaces[size_t(m.space)], m.z);
                 }
             }
             for (const Mapped& m : MappedRanges())
-                MapVerts(m.dl, m.v0, m.v1, spaces[size_t(m.space)], m.z, alpha);
+                comic::MapVerts(m.dl, m.v0, m.v1, spaces[size_t(m.space)], m.z, alpha);
             // Whole windows: the options list and the lists that drop down from it.
             if (s_optionsWindow && s_optionsSpace >= 0)
                 for (ImGuiWindow* w : g.Windows)
@@ -1717,18 +1797,17 @@ namespace
             s_optionsWindow = nullptr;
         }
 
-        // The game's pop-up frame: a worn steel border with a rivet at each corner.
+        // A question's frame: thick ink and a hard shadow.
         static void Brackets()
         {
-            ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize(), b(a.x + s.x, a.y + s.y);
-            float em = ImGui::GetFontSize(), t = std::max(3.0f, em * 0.35f);
+            const ImVec2 a = ImGui::GetWindowPos(), z = ImGui::GetWindowSize(), b(a.x + z.x, a.y + z.y);
+            const float em = ImGui::GetFontSize(), t = em * 0.45f, d = em * 0.6f;
+            ImGui::SetWindowFontScale(1.45f);
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->PushClipRectFullScreen();
-            dl->AddRect(a, b, IM_COL32(104, 106, 110, 255), 0, 0, t);
-            dl->AddRect(ImVec2(a.x + t * 0.5f, a.y + t * 0.5f), ImVec2(b.x - t * 0.5f, b.y - t * 0.5f), IM_COL32(232, 144, 42, 170), 0, 0, 1.5f);
-            dl->AddRect(ImVec2(a.x - t * 0.5f, a.y - t * 0.5f), ImVec2(b.x + t * 0.5f, b.y + t * 0.5f), IM_COL32(30, 24, 18, 255), 0, 0, 1.5f);
-            for (int i = 0; i < 4; i++)
-                Rivet(dl, ImVec2(i & 1 ? b.x : a.x, i & 2 ? b.y : a.y), em * 0.22f);
+            dl->AddRectFilled(ImVec2(a.x + d, b.y), ImVec2(b.x + d, b.y + d), IM_COL32(18, 14, 20, 150));
+            dl->AddRectFilled(ImVec2(b.x, a.y + d), ImVec2(b.x + d, b.y), IM_COL32(18, 14, 20, 150));
+            dl->AddRect(a, b, comic::kInk, 0, 0, t);
             dl->PopClipRect();
         }
 
@@ -2347,19 +2426,22 @@ namespace
 
         void TabControls()
         {
-            auto pads = el::ConnectedControllers();
-            bool any = false;
-            for (size_t i = 0; i < pads.size(); i++)
-                if (!pads[i].empty())
-                {
-                    ImGui::TextDisabled("Player %zu", i + 1);
-                    ImGui::SameLine();
-                    ImGui::TextUnformatted(pads[i].c_str());
-                    any = true;
-                }
-            if (!any)
-                ImGui::TextDisabled("No controller connected - keyboard and mouse");
-            ImGui::Spacing();
+            {
+                const CardText text;
+                auto pads = el::ConnectedControllers();
+                bool any = false;
+                for (size_t i = 0; i < pads.size(); i++)
+                    if (!pads[i].empty())
+                    {
+                        ImGui::TextDisabled("Player %zu", i + 1);
+                        ImGui::SameLine();
+                        ImGui::TextUnformatted(pads[i].c_str());
+                        any = true;
+                    }
+                if (!any)
+                    ImGui::TextDisabled("No controller connected: keyboard and mouse");
+                ImGui::Spacing();
+            }
             if (BeginRows("controls"))
             {
                 bool vibration = el::options::Vibration();
@@ -2477,12 +2559,20 @@ namespace
 
         void DrawSettings(ImGuiIO& io, float scale)
         {
-            // Laid out as the agreed mock-up: the section's name large at the top left, the
-            // sections as brown plates floating on the left (each turned in towards the
-            // middle), the options in a gunmetal slab on the right turned back towards them,
-            // the game's blueprint city behind, the button prompts along the foot.
+            // A page of an action comic, as the launcher: the sections as inked strips on the
+            // left, the options on a card on the right, and in the middle a window onto the
+            // running game, so that what an option does shows at once. Matt has a word on
+            // every section.
+            struct Look   // the page's own style, for this window only
+            {
+                ImGuiStyle before = ImGui::GetStyle();
+                ImFont* font = ImGui::GetIO().FontDefault;
+                ~Look() { ImGui::GetStyle() = before, ImGui::GetIO().FontDefault = font; }
+            } look;
             ApplyStyle(scale);
-            const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
+            look.before = ImGui::GetStyle();
+            ComicColours();
+            const float em = ImGui::GetFontSize();
             // The 1920 x 1080 layout, scaled to the screen and centred.
             const float k = std::min(io.DisplaySize.y / 1080.0f, io.DisplaySize.x / 1920.0f);
             const ImVec2 origin((io.DisplaySize.x - 1920 * k) * 0.5f, (io.DisplaySize.y - 1080 * k) * 0.5f);
@@ -2510,58 +2600,46 @@ namespace
             s_tabRequest = -1;
             s_tabCurrent = std::clamp(s_tabCurrent, 0, count - 1);
 
-            // Swings in when it opens.
+            // It all lands when the menu opens; a new section fires Matt's gun.
+            static double s_openedAt = 0, s_flipAt = 0;
+            static int s_shown = -1, s_turnOf[16] = {};
+            static comic::Action s_action;
+            static const char* s_said = "";
+            const double now = ImGui::GetTime();
+            if (!s_settingsShown)
+                s_openedAt = now, s_shown = -1;
+            if (s_shown != s_tabCurrent)
             {
-                static double s_openedAt = 0;
-                const double now = ImGui::GetTime();
-                if (!s_settingsShown)
-                    s_openedAt = now;
-                float t = std::clamp(float(now - s_openedAt) / 0.4f, 0.0f, 1.0f);
-                s_tiltIn = 1 - (1 - t) * (1 - t) * (1 - t);
+                s_action.Fire(now + (s_shown < 0 ? 0.3 : 0.0), 3, ImVec2(820, 640), s_tabCurrent);
+                s_said = comic::LinesFor(sections[s_tabCurrent].name).quips[s_turnOf[s_tabCurrent & 15]++ % 3];
+                s_flipAt = now, s_shown = s_tabCurrent;
             }
-            const float swing = (1 - s_tiltIn) * 50;
-            const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f), ease = 1 - std::exp(-dt * 11);
+            const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f), ease = 1 - std::exp(-dt * 16);
+            s_action.Step(dt);
+            s_tiltIn = comic::Ease(float(now - s_openedAt) / 0.4f);
+            const float in = s_tiltIn, flip = comic::Slap(float(now - s_flipAt) / 0.3f), beat = std::sin(float(now) * 2.2f);
             static float s_platePull[16] = {};
-            static ImVec2 s_look{ 0, 0 };   // the view's shift towards what is lit, in layout pixels
-
-            // The scene: one camera, then a part for every plate and one for the options.
-            {
-                // The view leans a little towards what the cursor is on: up and down the
-                // plates or the options, as if you turned your head.
-                ImVec2 want(0, 0);
-                if (s_inOptions && s_litRowY >= 0)
-                    want = ImVec2(26, std::clamp((s_litRowY - R(0, 550).y) / k * 0.07f, -26.0f, 26.0f));
-                else
-                    want = ImVec2(-26, std::clamp(((200 + s_tabCurrent * 104 + 42) - 550) * 0.07f, -26.0f, 26.0f));
-                // Only with the controller: with the mouse the view keeps still, so what the
-                // cursor points at (or has just clicked) doesn't slide away from under it.
-                if (GImGui->NavDisableMouseHover)
-                {
-                    s_look.x += (want.x - s_look.x) * ease * 0.5f;
-                    s_look.y += (want.y - s_look.y) * ease * 0.5f;
-                }
-            }
-            s_camC = R(960 + s_look.x, 486 + s_look.y);
-            s_rowPullDepth = 30 * k;   // slightly, so it stays inside the frame
+            s_rowPullDepth = 8 * k;   // the lit option sticks out a little to the left
             s_litRowY = -1;
-            s_camD = 1250 * k;
+
+            // Where everything lies on the page: a part for every strip and one for the options.
             Spaces().clear();
             Spaces().push_back(Space());   // 0: flat
-            const float pitchY = count > 7 ? 728.0f / count : 104.0f;
+            const float pitchY = std::min(74.0f, 520.0f / float(count));
             int plateSpace[16] = {};
+            ImVec2 plateLo[16], plateHi[16];
             for (int i = 0; i < count && i < 16; i++)
             {
-                ImVec2 lo = R(260, 200 + i * pitchY), hi(lo.x + 420 * k, lo.y + (pitchY - 20) * k);
-                // A drawer: the chosen plate slides out towards you, the one under the cursor a little.
-                float want = i == s_tabCurrent ? 1.0f : i == s_hotPlate ? 0.4f : 0.0f;
+                const float want = i == s_tabCurrent ? 1.0f : i == s_hotPlate ? 0.45f : 0.0f;
                 s_platePull[i] += (want - s_platePull[i]) * ease;
-                float pull = s_platePull[i];
-                Space sp(ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), (320 + i * 10 - pull * 110) * k, 42 + swing - pull * 6);
-                sp.move = ImVec2(-pull * 40 * k, 0);
-                plateSpace[i] = AddSpace(sp);
+                const float pull = s_platePull[i], grow = 9 * pull, slide = (1 - comic::Ease(float(now - s_openedAt) / 0.4f - float(i) * 0.07f)) * -600;
+                plateLo[i] = R(40, 412 + float(i) * pitchY - grow), plateHi[i] = R(400 + 46 * pull, 412 + float(i) * pitchY + pitchY - 11 + grow);
+                plateSpace[i] = AddSpace(Space(ImVec2((plateLo[i].x + plateHi[i].x) * 0.5f, (plateLo[i].y + plateHi[i].y) * 0.5f),
+                                               (comic::Noise(uint32_t(i) + 40) - 0.5f) * 3.4f - pull * 1.2f, -8, 1, ImVec2(slide * k, 0)));
             }
-            const ImVec2 optLo = R(820, 200), optHi = R(1880, 900);
-            const int optSpace = AddSpace(Space(ImVec2((optLo.x + optHi.x) * 0.5f, (optLo.y + optHi.y) * 0.5f), 420 * k, -20 - swing));
+            const ImVec2 optLo = R(1080, 326), optHi = R(1888, 894);
+            const int optSpace = AddSpace(Space(ImVec2((optLo.x + optHi.x) * 0.5f, (optLo.y + optHi.y) * 0.5f), 1.0f + (1 - flip) * 4, 0, 1,
+                                                ImVec2((1 - in) * 1000 * k + (1 - flip) * 50 * k, 0)));
             s_tiltOn = true;
             TiltMouse(io);
 
@@ -2600,55 +2678,79 @@ namespace
             s_stopOn = -1;
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            DrawCity(ImGui::GetBackgroundDrawList(), k, origin, s_look, std::min(1.0f, s_tiltIn * 1.6f));
-            const float fade = s_tiltIn;
-            ImFont* head = s_fontHead ? s_fontHead : TitleFont();
 
-            // ---- Heading: the section's name, an orange rule and the project's name ----
+            // ---- The page, with a window onto the running game that closes in from the whole screen ----
             {
-                std::string title = Upper(sections[s_tabCurrent].name);
-                const float ts = 132 * k;
-                ImVec2 at = R(150, 22);
-                dl->AddText(head, ts, ImVec2(at.x, at.y + 8 * k), IM_COL32(10, 8, 6, int(90 * fade)), title.c_str());
-                dl->AddText(head, ts, ImVec2(at.x, at.y + 4 * k), IM_COL32(44, 45, 47, int(255 * fade)), title.c_str());
-                dl->AddText(head, ts, at, IM_COL32(236, 235, 232, int(255 * fade)), title.c_str());
-                ImVec2 rl = R(156, 150), rh = R(716, 154);
-                dl->AddRectFilledMultiColor(rl, rh, Fade(kOrange, fade), IM_COL32(232, 144, 42, 0), IM_COL32(232, 144, 42, 0), Fade(kOrange, fade));
-                ImVec2 st = R(158, 160);
-                Spaced(dl, head, 36 * k, ImVec2(st.x + 2 * k, st.y + 2 * k), IM_COL32(10, 8, 6, int(150 * fade)), "EAT LEAD RECOMPILED  " EL_VERSION, 9 * k);
-                Spaced(dl, head, 36 * k, st, Fade(kOrange, fade), "EAT LEAD RECOMPILED  " EL_VERSION, 9 * k);
-                // Close: a steel X at the top right.
-                const float cs = 64 * k;
-                ImVec2 clo = R(1800, 40), chi(clo.x + cs, clo.y + cs);
-                ImGui::SetCursorScreenPos(clo);
+                static std::unique_ptr<xe::ui::ImmediateTexture> s_dots;
+                if (!s_dots && s_immediateDrawer)
+                {
+                    const std::vector<uint8_t> tile = comic::DotTile();
+                    s_dots = s_immediateDrawer->CreateTexture(comic::kDotTile, comic::kDotTile, xe::ui::ImmediateTextureFilter::kLinear, true, tile.data());
+                    comic::s_dots = { reinterpret_cast<ImTextureID>(s_dots.get()), float(comic::kDotTile), float(comic::kDotTile) };
+                }
+                const ImVec2 lo = R(470, 34), hi = R(1036, 972);
+                auto mix = [&](float from, float to) { return from + (to - from) * in; };
+                comic::PageWithWindow(ImGui::GetBackgroundDrawList(), io.DisplaySize, ImVec2(mix(0, lo.x), mix(0, lo.y)),
+                                      ImVec2(mix(io.DisplaySize.x, hi.x), mix(io.DisplaySize.y, hi.y)), R(760, 500), k, float(now) * 0.8f, -0.8f * in);
+            }
+
+            // ---- The title ----
+            comic::Laid(dl, comic::Tilt(R(250, 200), -4, -8, 1, ImVec2((in - 1) * 700 * k, 0)), [&] {
+                const float ts = 194 * k;
+                const char* lines[] = { "EAT", "LEAD" };
+                for (int pass = 0; pass < 3; pass++)
+                    for (int i = 0; i < 2; i++)
+                    {
+                        const ImVec2 p = R(56, 2 + float(i) * 172);
+                        if (pass == 0)
+                            comic::Inked(dl, comic::Title(), ts, ImVec2(p.x + 12 * k, p.y + 14 * k), comic::kRed, lines[i], 8 * k, 1, comic::kRed);
+                        else if (pass == 1)
+                            comic::Inked(dl, comic::Title(), ts, p, comic::kPaper, lines[i], 8 * k);
+                        else
+                            dl->AddText(comic::Title(), ts, p, comic::kPaper, lines[i]);
+                    }
+            });
+
+            // ---- The sound effect, over the corner of the window ----
+            if (const float t = s_action.Since(now); t >= 0)
+            {
+                const char* word = comic::LinesFor(sections[std::clamp(s_action.word, 0, count - 1)].name).word;
+                const float ws = std::min(140.0f, 860.0f / float(strlen(word))) * k;
+                const ImVec2 m = Measure(comic::Shout(), ws, word), at = R(560, 150);
+                comic::Laid(dl, comic::Tilt(at, -12, 0, (0.4f + 0.6f * comic::Slap(t / 0.28f)) * (1 + 0.02f * beat)), [&] {
+                    comic::Inked(dl, comic::Shout(), ws, ImVec2(at.x - m.x * 0.5f, at.y - m.y * 0.5f), comic::kRed, word, 11 * k);
+                });
+            }
+            s_action.DrawShells(dl, origin, k);
+
+            // Close: an inked X at the top right.
+            {
+                const float cs = 58 * k;
+                const ImVec2 lo = R(1838, 22), hi(lo.x + cs, lo.y + cs), c((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+                ImGui::SetCursorScreenPos(lo);
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                 if (ImGui::InvisibleButton("##close", ImVec2(cs, cs)))
                     open = false;
                 ImGui::PopItemFlag();
-                bool hot = ImGui::IsItemHovered();
-                ImVec2 c((clo.x + chi.x) * 0.5f, (clo.y + chi.y) * 0.5f);
-                float d = cs * 0.22f;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    ImVec2 o = pass ? ImVec2(0, 0) : ImVec2(2 * k, 3 * k);
-                    ImU32 col = pass ? (hot ? kOrange : IM_COL32(236, 235, 232, int(230 * fade))) : IM_COL32(10, 8, 6, int(140 * fade));
-                    dl->AddLine(ImVec2(c.x - d + o.x, c.y - d + o.y), ImVec2(c.x + d + o.x, c.y + d + o.y), col, 6 * k);
-                    dl->AddLine(ImVec2(c.x + d + o.x, c.y - d + o.y), ImVec2(c.x - d + o.x, c.y + d + o.y), col, 6 * k);
-                }
+                const bool hot = ImGui::IsItemHovered();
+                comic::Laid(dl, comic::Tilt(c, 4), [&] {
+                    comic::Box(dl, lo, hi, hot ? comic::kYellow : comic::kRed, 6 * k, 5 * k);
+                    const float d = cs * 0.2f;
+                    dl->AddLine(ImVec2(c.x - d, c.y - d), ImVec2(c.x + d, c.y + d), hot ? comic::kInk : comic::kPaper, 8 * k);
+                    dl->AddLine(ImVec2(c.x + d, c.y - d), ImVec2(c.x - d, c.y + d), hot ? comic::kInk : comic::kPaper, 8 * k);
+                });
             }
 
-            // ---- The sections: brown plates, each its own slab, turned in towards the options ----
+            // ---- The sections: inked strips, the chosen one red and shouting ----
             const int litBefore = s_sectionLit;
             s_sectionLit = -1;
             int hotNow = -1;
-            ImFont* plateFont = s_fontBold ? s_fontBold : TitleFont();
-            bool plateOn[16] = {}, plateHot[16] = {}, plateFocus[16] = {};
+            bool plateHot[16] = {}, plateFocus[16] = {};
             for (int i = 0; i < count; i++)   // the buttons, in order (the controller's cursor follows it)
             {
-                ImVec2 lo = R(260, 200 + i * pitchY), hi(lo.x + 420 * k, lo.y + (pitchY - 20) * k);
-                ImGui::SetCursorScreenPos(lo);
+                ImGui::SetCursorScreenPos(plateLo[i]);
                 ImGui::PushID(i);
-                if (ImGui::InvisibleButton("section", ImVec2(hi.x - lo.x, hi.y - lo.y)))
+                if (ImGui::InvisibleButton("section", ImVec2(plateHi[i].x - plateLo[i].x, plateHi[i].y - plateLo[i].y)))
                 {
                     s_tabCurrent = i;
                     if (io.NavVisible)   // picked with a controller: on to its options
@@ -2662,7 +2764,7 @@ namespace
                 bool focus = ImGui::IsItemFocused() && io.NavVisible;
                 if (focus)
                 {
-                    // Moving down the plates shows each section; coming back to them from the
+                    // Moving down the strips shows each section; coming back to them from the
                     // options or the foot lands on the one that is showing.
                     s_sectionLit = i;
                     if (i != s_tabCurrent && !s_focusSection)
@@ -2674,7 +2776,7 @@ namespace
                     }
                 }
                 ImGui::PopID();
-                bool hot = ImGui::IsItemHovered() || focus;
+                const bool hot = ImGui::IsItemHovered() || focus;
                 if (hot)
                 {
                     s_hint = sections[i].hint;
@@ -2682,61 +2784,44 @@ namespace
                 }
                 plateHot[i] = hot, plateFocus[i] = focus;
             }
-            for (int i = count - 1; i >= 0; i--)   // drawn far ones first
-            {
-                const Space& sp = Spaces()[size_t(plateSpace[i])];
-                ImVec2 lo = R(260, 200 + i * pitchY), hi(lo.x + 420 * k, lo.y + (pitchY - 20) * k);
-                const bool on = i == s_tabCurrent, hot = plateHot[i], focus = plateFocus[i];
-                plateOn[i] = on;
-                // The stepped outline, as PlateFace draws it.
-                const float h = hi.y - lo.y, step = std::min(h * 0.32f, em * 0.55f), sx = lo.x + (hi.x - lo.x) * 0.66f;
-                const ImVec2 outline[6] = { ImVec2(lo.x, lo.y + step), ImVec2(sx, lo.y + step), ImVec2(sx + step * 1.6f, lo.y),
-                                            ImVec2(hi.x, lo.y), hi, ImVec2(lo.x, hi.y) };
-                SlabShadow(dl, sp, lo, hi, 30 * k, fade, 26 * k);
-                SlabSides(dl, sp, outline, 6, 30 * k, on ? IM_COL32(170, 134, 88, 255) : IM_COL32(62, 41, 30, 255), fade);
-                BeginPart(dl, plateSpace[i]);
-                PlateFace(dl, lo, hi, on, hot && !on, 1, false);
-                if (focus)
-                    dl->AddRect(ImVec2(lo.x - 3 * u, lo.y - 3 * u), ImVec2(hi.x + 3 * u, hi.y + 3 * u), kOrange, 0, 0, 3 * u);
-                const float ts = std::min(34 * k, h * 0.5f);
-                ImVec2 at(lo.x + 28 * k, (lo.y + step + hi.y - ts) * 0.5f);
-                if (!on)
-                    dl->AddText(plateFont, ts, ImVec2(at.x, at.y + 2 * k), IM_COL32(10, 6, 4, 190), sections[i].name);
-                dl->AddText(plateFont, ts, at, on ? kInk : hot ? IM_COL32_WHITE : kWhite, sections[i].name);
-                EndPart();
-                HitsNext().push_back({ ImRect(lo, hi), plateSpace[i], 0 });
-            }
+            for (int pass = 0; pass < 2; pass++)   // the chosen one on top
+                for (int i = 0; i < count; i++)
+                {
+                    const bool on = i == s_tabCurrent;
+                    if ((pass == 1) != on)
+                        continue;
+                    const ImVec2 lo = plateLo[i], hi = plateHi[i];
+                    BeginPart(dl, plateSpace[i]);
+                    comic::Box(dl, lo, hi, on ? comic::kRed : plateHot[i] ? comic::kYellow : comic::kPaper, 6 * k, 7 * k);
+                    if (plateFocus[i])
+                        dl->AddRect(ImVec2(lo.x + 9 * k, lo.y + 9 * k), ImVec2(hi.x - 9 * k, hi.y - 9 * k), comic::kYellow, 0, 0, 4 * k);
+                    const std::string label = std::string(sections[i].name) + (on ? "!" : "");
+                    float size = (42 + 14 * s_platePull[i]) * k;
+                    ImVec2 m = Measure(comic::Shout(), size, label.c_str());
+                    if (m.x > hi.x - lo.x - 46 * k)
+                        size *= (hi.x - lo.x - 46 * k) / m.x, m = Measure(comic::Shout(), size, label.c_str());
+                    dl->AddText(comic::Shout(), size, ImVec2(lo.x + 24 * k, (lo.y + hi.y - m.y) * 0.5f), on ? comic::kPaper : comic::kInk, label.c_str());
+                    EndPart();
+                    HitsNext().push_back({ ImRect(lo, hi), plateSpace[i], on ? -1.0f : 0.0f });
+                }
             s_hotPlate = hotNow;
 
-            // ---- The options: a gunmetal slab with a dark recess, turned back towards the plates ----
-            {
-                const Space& sp = Spaces()[size_t(optSpace)];
-                const float cut = 26 * k;
-                const ImVec2 outline[8] = { ImVec2(optLo.x + cut, optLo.y), ImVec2(optHi.x - cut, optLo.y), ImVec2(optHi.x, optLo.y + cut),
-                                            ImVec2(optHi.x, optHi.y - cut), ImVec2(optHi.x - cut, optHi.y), ImVec2(optLo.x + cut, optHi.y),
-                                            ImVec2(optLo.x, optHi.y - cut), ImVec2(optLo.x, optLo.y + cut) };
-                SlabShadow(dl, sp, optLo, optHi, 60 * k, fade, 60 * k);
-                SlabSides(dl, sp, outline, 8, 60 * k, IM_COL32(84, 86, 90, 255), fade);
-                BeginPart(dl, optSpace);
-                Steel(dl, optLo, optHi, cut);
-                ImVec2 lo(optLo.x + 30 * k, optLo.y + 30 * k), hi(optHi.x - 30 * k, optHi.y - 30 * k);
-                dl->AddRectFilled(lo, hi, IM_COL32(12, 10, 9, 236));
-                dl->AddRectFilledMultiColor(lo, ImVec2(hi.x, lo.y + 26 * k), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 0),
-                                            IM_COL32(0, 0, 0, 0));
-                dl->AddRect(lo, hi, IM_COL32(232, 140, 50, 120), 0, 0, 2 * k);
-                dl->AddRect(ImVec2(lo.x - 2 * k, lo.y - 2 * k), ImVec2(hi.x + 2 * k, hi.y + 2 * k), IM_COL32(16, 16, 18, 255), 0, 0, 2 * k);
-                dl->AddLine(ImVec2(lo.x, hi.y + 3 * k), ImVec2(hi.x, hi.y + 3 * k), IM_COL32(220, 222, 226, 110), u);
-                EndPart();
-                HitsNext().push_back({ ImRect(optLo, optHi), optSpace, 0 });
-            }
-            const ImVec2 panelLo(optLo.x + 58 * k, optLo.y + 54 * k), panelHi(optHi.x - 58 * k, optHi.y - 50 * k);
+            // ---- The options: a card, its heading slapped on ----
+            BeginPart(dl, optSpace);
+            comic::Box(dl, optLo, optHi, comic::kPaper, 10 * k, 14 * k);
+            EndPart();
+            HitsNext().push_back({ ImRect(optLo, optHi), optSpace, 1 });
+            const ImVec2 panelLo(optLo.x - 24 * k, optLo.y + 34 * k), panelHi(optHi.x + 24 * k, optHi.y - 16 * k);
             ImGui::SetCursorScreenPos(panelLo);
             ImGui::PushID(s_tabCurrent);   // each section keeps its own scroll position
-            if (ImGui::BeginChild("options", ImVec2(panelHi.x - panelLo.x, panelHi.y - panelLo.y), false, ImGuiWindowFlags_NavFlattened))
+            float scrollAt = 0, scrollMax = 0;
+            if (ImGui::BeginChild("options", ImVec2(panelHi.x - panelLo.x, panelHi.y - panelLo.y), false,
+                                  ImGuiWindowFlags_NavFlattened | ImGuiWindowFlags_NoScrollbar))
             {
                 s_optionsWindow = ImGui::GetCurrentWindow();
                 s_optionsSpace = optSpace;
                 Scroll();
+                scrollAt = ImGui::GetScrollY(), scrollMax = ImGui::GetScrollMaxY();
                 sections[s_tabCurrent].draw();
             }
             CloseRowPart();
@@ -2755,46 +2840,59 @@ namespace
                 }
             }
             ImGui::PopID();
-
-            // ---- The hint, under the options ----
+            // The heading, the marks for more above and below, and what he says: in a small
+            // window of their own list, over the options but under a question or an open list.
             {
-                const char* hint = s_hint ? s_hint : sections[s_tabCurrent].hint;
-                float ts = 27 * k, wrap = 900 * k;
-                ImVec2 m = Measure(ImGui::GetFont(), ts, hint, wrap);
-                ImVec2 at(R(1350, 0).x - m.x * 0.5f, R(0, 918).y);
-                dl->AddText(ImGui::GetFont(), ts, ImVec2(at.x + 2 * k, at.y + 2 * k), IM_COL32(10, 8, 6, int(200 * fade)), hint, nullptr, wrap);
-                dl->AddText(ImGui::GetFont(), ts, at, IM_COL32(239, 233, 221, int(255 * fade)), hint, nullptr, wrap);
+                const Space& card = Spaces()[size_t(optSpace)];
+                const bool asking = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+                ImDrawList* front = asking ? dl : ImGui::GetForegroundDrawList();
+                for (int side = 0; side < 2; side++)
+                    if (side ? scrollAt < scrollMax - 1 : scrollAt > 1)
+                    {
+                        const ImVec2 c = card.Project(ImVec2((optLo.x + optHi.x) * 0.5f, side ? optHi.y - 5 * k : optLo.y + 5 * k));
+                        const float d = side ? 1.0f : -1.0f, b = (1.5f + 1.5f * beat) * k * d;
+                        front->AddCircleFilled(c, 26 * k, comic::kInk, 24);
+                        front->AddTriangleFilled(ImVec2(c.x, c.y + 13 * k * d + b), ImVec2(c.x - 14 * k, c.y - 8 * k * d + b),
+                                                 ImVec2(c.x + 14 * k, c.y - 8 * k * d + b), comic::kYellow);
+                    }
+                const char* name = sections[s_tabCurrent].name;
+                const float hs = 76 * k;
+                const ImVec2 m = Measure(comic::Shout(), hs, name), lo = R(1136, 254), hi(lo.x + m.x + 62 * k, lo.y + 84 * k);
+                comic::Laid(front, comic::Tilt(ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), -3, -5, 0.7f + 0.3f * flip, ImVec2((1 - in) * 1000 * k, 0)), [&] {
+                    front->AddRectFilled(lo, hi, comic::kInk);
+                    front->AddText(comic::Shout(), hs, ImVec2(lo.x + 30 * k, (lo.y + hi.y - m.y) * 0.5f + 2 * k), comic::kYellow, name);
+                });
+                const float since = float(now - s_flipAt) - (s_flipAt == s_openedAt ? 0.45f : 0.12f);
+                if (since > 0)
+                {
+                    const ImVec2 tail = R(1002, 300);
+                    comic::Laid(front, comic::Tilt(tail, 0, 0, 0.3f + 0.7f * comic::Slap(since / 0.26f)),
+                                [&] { comic::Bubble(front, R(1150, 14), R(1740, 222), tail, s_said, 43 * k, 10 * k, k); });
+                }
             }
 
-            // ---- The foot: a dark strip with an orange rule, the buttons and the prompts ----
-            {
-                ImVec2 lo = R(130, 962), hi = R(1820, 1040);
-                ImU32 dark = IM_COL32(12, 10, 8, int(200 * fade)), clear = IM_COL32(12, 10, 8, 0);
-                float fadeW = 120 * k;
-                dl->AddRectFilledMultiColor(lo, ImVec2(lo.x + fadeW, hi.y), clear, dark, dark, clear);
-                dl->AddRectFilled(ImVec2(lo.x + fadeW, lo.y), ImVec2(hi.x - fadeW, hi.y), dark);
-                dl->AddRectFilledMultiColor(ImVec2(hi.x - fadeW, lo.y), hi, dark, clear, clear, dark);
-                ImU32 o = Fade(kOrange, fade), oc = IM_COL32(232, 144, 42, 0);
-                dl->AddRectFilledMultiColor(ImVec2(lo.x, hi.y - 3 * k), ImVec2(lo.x + fadeW, hi.y), oc, o, o, oc);
-                dl->AddRectFilled(ImVec2(lo.x + fadeW, hi.y - 3 * k), ImVec2(hi.x - fadeW, hi.y), o);
-                dl->AddRectFilledMultiColor(ImVec2(hi.x - fadeW, hi.y - 3 * k), hi, o, oc, oc, o);
-            }
-            ImGui::SetCursorScreenPos(ImVec2(R(190, 0).x, R(0, 1001).y - em * 0.85f));
+            // ---- Under the card: the buttons ----
+            ImGui::SetCursorScreenPos(R(1088, 924));
             if (CutButton("Reset to defaults"))
                 ImGui::OpenPopup("Reset all options?");
             Stop(0);
-            ImGui::SameLine(0, em * 0.6f);
+            ImGui::SameLine(0, em * 0.8f);
             if (CutButton("Handheld preset"))
                 ImGui::OpenPopup("Use the handheld preset?");
             Stop(1);
-            ImGui::SameLine(0, em * 0.6f);
+            ImGui::SameLine(0, em * 0.8f);
             if (CutButton("Quit to desktop", true))
                 ImGui::OpenPopup("Quit Eat Lead?");
             Stop(2);
             s_stopCount = s_stopNow + 1;
             s_stopWant = -1;
+
+            // ---- The foot: the help line and the prompts ----
             {
-                int prompts = el::options::ButtonPrompts();   // 0 automatic, 2 PlayStation
+                const float top = R(0, 1008).y, fy = R(0, 1046).y;
+                dl->AddRectFilled(ImVec2(0, top), io.DisplaySize, comic::kInk);
+                dl->AddRectFilled(ImVec2(0, top), ImVec2(io.DisplaySize.x, top + 5 * k), comic::kYellow);
+                const int prompts = el::options::ButtonPrompts();   // 0 automatic, 2 PlayStation
                 bool pad = false, ps = prompts == 2;
                 for (auto& name : el::ConnectedControllers())
                     if (!name.empty())
@@ -2803,47 +2901,47 @@ namespace
                         if (prompts == 0 && (name.find("PS") != std::string::npos || name.find("Dual") != std::string::npos))
                             ps = true;
                     }
-                float y = R(0, 1001).y, x = R(1770, 0).x, ts = 30 * k;
-                ImFont* words_font = s_fontBold ? s_fontBold : ImGui::GetFont();
+                float x = R(1886, 0).x;
+                const float ts = 31 * k;
+                ImFont* font = comic::Body();
                 auto words = [&](const char* text) {   // right to left
-                    x -= Measure(words_font, ts, text).x;
-                    dl->AddText(words_font, ts, ImVec2(x + 2 * k, y - ts * 0.55f + 2 * k), IM_COL32(0, 0, 0, 220), text);
-                    dl->AddText(words_font, ts, ImVec2(x, y - ts * 0.55f), IM_COL32_WHITE, text);
-                    x -= 12 * k;
+                    x -= Measure(font, ts, text).x;
+                    dl->AddText(font, ts, ImVec2(x, fy - ts * 0.56f), comic::kPaper, text);
+                    x -= 10 * k;
                 };
-                auto key = [&](const char* text, ImU32 col, bool round) {   // the game's own prompt buttons
-                    ImFont* font = s_fontBold ? s_fontBold : ImGui::GetFont();
-                    float ks = 24 * k, w = Measure(font, ks, text).x, hh = 21 * k, hw = round ? hh : w * 0.5f + 12 * k;
-                    ImVec2 c(x - hw, y);
+                auto key = [&](const char* text, ImU32 col, bool round) {
+                    const float ks = 26 * k, w = Measure(font, ks, text).x, hh = 20 * k, hw = round ? hh : w * 0.5f + 11 * k;
+                    const ImVec2 c(x - hw, fy);
                     if (round)
                         PromptKey(dl, c, hh, text, col);
                     else
                     {
-                        dl->AddRectFilled(ImVec2(c.x - hw - u, y - hh * 0.85f - u + 2 * k), ImVec2(c.x + hw + u, y + hh * 0.85f + u + 2 * k), IM_COL32(0, 0, 0, 160), 8 * k);
-                        dl->AddRectFilledMultiColor(ImVec2(c.x - hw, y - hh * 0.85f), ImVec2(c.x + hw, y + hh * 0.85f), IM_COL32(222, 222, 222, 255),
-                                                    IM_COL32(222, 222, 222, 255), IM_COL32(136, 136, 136, 255), IM_COL32(136, 136, 136, 255));
-                        dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, y - ks * 0.55f), IM_COL32(30, 30, 30, 255), text);
+                        dl->AddRectFilled(ImVec2(c.x - hw, fy - hh), ImVec2(c.x + hw, fy + hh), comic::kPaper, 7 * k);
+                        dl->AddText(font, ks, ImVec2(c.x - w * 0.5f, fy - ks * 0.56f), comic::kInk, text);
                     }
-                    x -= hw * 2 + 8 * k;
+                    x -= hw * 2 + 7 * k;
                 };
-                const ImU32 keyGrey = IM_COL32(150, 150, 150, 255);
+                words("Back to the game");
                 if (pad)
                 {
-                    words("Back");
                     key(ps ? "O" : "B", IM_COL32(196, 52, 40, 255), true);
-                    x -= 22 * k;
+                    x -= 18 * k;
                     words("Select");
                     key(ps ? "X" : "A", ps ? IM_COL32(70, 110, 180, 255) : IM_COL32(96, 186, 36, 255), true);
-                    x -= 22 * k;
+                    x -= 18 * k;
                     words("Section");
-                    key(ps ? "R1" : "RB", keyGrey, false);
-                    key(ps ? "L1" : "LB", keyGrey, false);
+                    key(ps ? "R1" : "RB", 0, false);
+                    key(ps ? "L1" : "LB", 0, false);
                 }
                 else
-                {
-                    words("Close");
-                    key("F1", keyGrey, false);
-                }
+                    key("F1", 0, false);
+                const char* hint = s_hint ? s_hint : sections[s_tabCurrent].hint;
+                const float left = R(44, 0).x, wrap = x - left - 24 * k;
+                float hs = 33 * k;
+                ImVec2 m = Measure(font, hs, hint, wrap);
+                while (m.y > 64 * k && hs > 18 * k)   // always whole: smaller if it is long
+                    hs *= 0.94f, m = Measure(font, hs, hint, wrap);
+                dl->AddText(font, hs, ImVec2(left, fy - m.y * 0.5f), comic::kYellow, hint, nullptr, wrap);
             }
 
             if (ImGui::BeginPopupModal("Reset all options?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))

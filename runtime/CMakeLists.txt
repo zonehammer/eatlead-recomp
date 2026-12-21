@@ -108,6 +108,9 @@ endif()
 # The menus' fonts (assets/fonts, SIL Open Font License, with their licences).
 add_custom_command(TARGET EatLeadRecomp POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts $<TARGET_FILE_DIR:EatLeadRecomp>/fonts)
+# Matt in ink, for the comic look (assets/comic).
+add_custom_command(TARGET EatLeadRecomp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/comic $<TARGET_FILE_DIR:EatLeadRecomp>/comic)
 
 # HD replacements for the game's button icons (assets/hd_textures, see prompts.cpp).
 if(EXISTS ${CMAKE_SOURCE_DIR}/assets/hd_textures)
