@@ -270,6 +270,9 @@ GUEST_IMPORT(XAudioUnregisterRenderDriverClient)
 // XAudioSubmitRenderDriverFrame(driver, samples): 6 channels x 256 big-endian floats.
 GUEST_IMPORT(XAudioSubmitRenderDriverFrame)
 {
+    static const bool mute = std::getenv("EL_MUTE") != nullptr;   // test runs beside someone's own game
+    if (mute)
+        std::memset(HostPtr(Arg(ctx, 1)), 0, 6 * 256 * 4);
     if (apu::Output* out = OutputForDriver(Arg(ctx, 0)))
         apu::SubmitFrame(out, Arg(ctx, 1));
     // EL_AUDIO_DEBUG: log the loudest sample of the mix every ~5 s.

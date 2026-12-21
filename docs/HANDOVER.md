@@ -56,6 +56,9 @@ those blocks that says "Eat Lead" may really mean the older game. Eat Lead's own
 - **God mode** (`el_cheats.cpp`): the player's health is `021C 66FF0001` (175 when full, a hit takes
   10 to 12, 0 is dead), kept from going down the same way. Tested: 50 s in steady gunfire. A death
   that doesn't go through health (a fall, a scripted one) is not checked.
+  **Enemies run the same scripts and use the same variables.** `ElPlayer()` (`el_mouselook.cpp`) is the
+  character the stick-turned camera follows, and only that one is protected. Enemies' guns carry -1
+  rounds, which is how infinite ammo leaves them out. Any new cheat needs the same care.
 - **Input:** XamInputGetState fills 0x8244BC28 (48 bytes a pad); `sub_820AE748` makes the processed
   pads at 0x824BACD0 + pad*2116. `sub_8216E468(pad, query, control)` returns a stick value (query 5
   = after the dead zone; control 1 = right X, 3 = right Y). The player's control script reads the
@@ -99,6 +102,8 @@ Not checked: slow motion, turrets, cover, boss fights, later levels.
 - **Never test with the user's save or controller.** Pass `--hdd` with a copy of `game/hdd`, and set
   `EL_NO_PADS=1` (their controller drives a test window even in the background). `FPS:n` writes to
   `eatlead.ini`, so put that back; `EL_FPS=n` sets the rate for one run.
+- While the user is playing, link into another folder (their exe is locked and their `eatlead.ini` and
+  log would be shared), run with `EL_MUTE=1`, 30 FPS and `resolution_scale = 1`.
 - Steps: `HOLD:LT:t:x:y` (moves the mouse half-way through), `MOUSE:x:y`, `LOOK:RIGHT:t`, `MOVE:UP:t`, `HOLD:LT:t`, `HOLD:RT:t`, `CHEATS:n` (1 = god mode, 2 = ammo),
   `FOV:n`, `PROMPTS:n`, `SNAP` (guest memory to memsnap_N.bin, 540 MB each), `WATCH:secs:addr...`
   (write watchpoints, writers in the log), `CAMSCAN` / `CAMSCAN:PAD`, `MENU`, `EXIT`.

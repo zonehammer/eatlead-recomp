@@ -30,6 +30,7 @@
 #include "ppc_context.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -54,10 +55,25 @@ namespace
     constexpr uint32_t kReadX = 1, kReadY = 2;
 
     thread_local int t_camera = 0;        // inside the camera's update
+    thread_local uint32_t t_cameraAt = 0; // and which camera
+    std::atomic<uint32_t> s_player{ 0 };
     thread_local int t_assignments = 0;   // assignments running in it
     thread_local uint32_t t_read = 0;     // stick axes read by the outermost one
     thread_local double t_tilt = 0;       // the mouse's, for the tilt after the turn
     thread_local double t_mouse[2] = {};  // what the mouse added this frame (turn, tilt), for the camera to follow
+
+    // The character the camera follows. The camera has layers of 576 bytes from +48, their
+    // number at +32; the last one is in use, and +160 in it is the handle of its target
+    // (0x82420300 is the table of objects, +68 in an object its own handle).
+    uint32_t Followed(uint8_t* base)
+    {
+        const uint32_t layers = PPC_LOAD_U32(t_cameraAt + 32);
+        if (layers == 0 || layers > 10)
+            return 0;
+        const uint32_t handle = PPC_LOAD_U32(t_cameraAt + 48 + (layers - 1) * 576 + 160);
+        const uint32_t object = handle ? PPC_LOAD_U32(0x82420300 + ((handle << 2) & 0x3FFFC)) : 0;
+        return object && PPC_LOAD_U32(object + 68) == handle ? object : 0;
+    }
 
     bool MouseOn()
     {
@@ -83,12 +99,19 @@ namespace
     }
 }
 
+// The player's character, as sub_821FC1D8 names the owner of a script's variables (0: not known yet).
+uint32_t ElPlayer()
+{
+    return s_player.load(std::memory_order_relaxed);
+}
+
 PPC_FUNC(sub_8222F428)
 {
     const int assignments = t_assignments;
     t_assignments = 0;
     t_camera++;
     t_tilt = t_mouse[0] = t_mouse[1] = 0;
+    t_cameraAt = ctx.r3.u32;
     __imp__sub_8222F428(ctx, base);
     t_mouse[0] = t_mouse[1] = 0;
     t_camera--;
@@ -117,6 +140,9 @@ PPC_FUNC(sub_821882B0)
     __imp__sub_821882B0(ctx, base);
     if (--t_assignments > 0 || (t_read != kReadX && t_read != kReadY) || PPC_LOAD_U32(node + 12) != 0)
         return;
+    // The stick turns this camera, so whoever it follows is the player.
+    if (const uint32_t player = Followed(base); player != 0 && s_player.exchange(player) != player)
+        el::Log("Player: %08X", player);
     const bool turning = t_read == kReadX;
     const uint32_t target = PPC_LOAD_U32(node + 16);
     if (target == 0 || (target & 1) != 0)
