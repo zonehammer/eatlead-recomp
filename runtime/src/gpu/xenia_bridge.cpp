@@ -2696,12 +2696,12 @@ namespace
 
             // ---- The title ----
             comic::Laid(dl, comic::Tilt(R(250, 200), -4, -8, 1, ImVec2((in - 1) * 700 * k, 0)), [&] {
-                const float ts = 194 * k;
+                const float ts = 268 * k;
                 const char* lines[] = { "EAT", "LEAD" };
                 for (int pass = 0; pass < 3; pass++)
                     for (int i = 0; i < 2; i++)
                     {
-                        const ImVec2 p = R(56, 2 + float(i) * 172);
+                        const ImVec2 p = R(44, -36 + float(i) * 184);
                         if (pass == 0)
                             comic::Inked(dl, comic::Title(), ts, ImVec2(p.x + 12 * k, p.y + 14 * k), comic::kRed, lines[i], 8 * k, 1, comic::kRed);
                         else if (pass == 1)

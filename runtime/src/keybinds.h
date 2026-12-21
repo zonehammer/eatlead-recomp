@@ -23,32 +23,32 @@ namespace el::keybinds
         { "move_down", "Move back", "S" },
         { "move_left", "Move left", "A" },
         { "move_right", "Move right", "D" },
-        // What each does is the game's own control type A:1.
-        { "a", "A: jump", "SPACE" },
-        { "b", "B: melee, dash", "LSHIFT, ESC" },
-        { "x", "X: anchor", "F" },
-        { "y", "Y: swap weapon", "E" },
-        { "lb", "LB: turn left", "Z" },
-        { "rb", "RB: turn right", "C" },
-        { "lt", "LT: grenade", "G" },
+        // What a button does is named only where it was seen in the game (the rest are plain).
+        { "a", "A", "SPACE" },
+        { "b", "B", "LSHIFT, ESC" },
+        { "x", "X", "F" },
+        { "y", "Y", "E" },
+        { "lb", "LB", "Z" },
+        { "rb", "RB: reload", "R" },
+        { "lt", "LT: aim", "G" },
         { "rt", "RT: shoot", "RCTRL" },
-        { "lthumb", "L3: crouch", "LCTRL" },
-        { "rthumb", "R3: reload", "R" },
-        { "start", "Start: harmonizer", "ENTER, H" },
-        { "back", "Back: PDA", "TAB, BACKSPACE" },
-        { "dpad_up", "D-pad up: zoom", "UP, V" },
+        { "lthumb", "L3", "LCTRL" },
+        { "rthumb", "R3: other shoulder", "C" },
+        { "start", "Start: pause", "ENTER, H" },
+        { "back", "Back", "TAB, BACKSPACE" },
+        { "dpad_up", "D-pad up", "UP, V" },
         { "dpad_down", "D-pad down", "DOWN" },
-        { "dpad_left", "Left: night vision", "LEFT, N" },
+        { "dpad_left", "D-pad left", "LEFT, N" },
         { "dpad_right", "D-pad right", "RIGHT" },
     };
     inline constexpr int kActionCount = int(sizeof(kActions) / sizeof(kActions[0]));
-    // The defaults before the settings file had "controls = 2" (the list they came
-    // from was another game's): a binding still on one moves to the new default.
-    inline constexpr int kControlsVersion = 2;
+    // The defaults before the settings file had "controls = 3" (R was the right stick's click,
+    // not reload): a binding still on one moves to the new default.
+    inline constexpr int kControlsVersion = 3;
     inline constexpr const char* kOldKeys[kActionCount] = {
-        "W", "S", "A", "D", "SPACE", "ESC", "X", "Y", "Q", "E", "Z", "C", "LSHIFT", "V", "ENTER", "BACKSPACE",
-        "UP", "DOWN", "LEFT", "RIGHT" };
-    inline constexpr const char* kOldMouse[5] = { "RT", "LT", "RTHUMB", "LB", "RB" };
+        "W", "S", "A", "D", "SPACE", "LSHIFT, ESC", "F", "E", "Z", "C", "G", "RCTRL", "LCTRL", "R", "ENTER, H", "TAB, BACKSPACE",
+        "UP, V", "DOWN", "LEFT, N", "RIGHT" };
+    inline constexpr const char* kOldMouse[5] = { "RT", "LT", "UP", "X", "Y" };
 
     // Mouse buttons (eatlead.ini mouse_left ... mouse_forward = a controller button).
     struct MouseButton { const char* id; const char* label; const char* fallback; };

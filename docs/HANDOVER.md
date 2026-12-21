@@ -125,10 +125,11 @@ Not checked: slow motion, turrets, cover, boss fights, later levels.
 - F1 controller moves: `FeedPad` and `Stop()` in `gpu/xenia_bridge.cpp`. Call `Stop()` after any new
   control that isn't a `Row...` one. `EL_MENU_TRACE=1` logs the cursor. Plain ImGui text or controls on
   the options card go inside a `CardText`.
-- Fonts: `comic.h` looks for Bangers, Anton and Barlow Condensed (all OFL) and falls back to Teko and
-  Saira while they aren't in `assets/fonts`.
+- Fonts: Bangers (sound effects, headings), Anton (title), Barlow Condensed (options, speech), all OFL with
+  their licences in `assets/fonts`; Teko and Saira are the fallback and serve the pop-ups.
 - Pictures: `EatLeadLauncher.exe --snapshot out.png <section> <row> [list]`.
-- `keybinds.h` still has another game's action names (anchor, harmonizer, night vision).
+- `keybinds.h`: buttons are named only where the game showed what they do (RB reloads, LT aims, RT shoots,
+  R3 changes shoulder, Start pauses). Still to find: A, B, X, Y, LB, L3, Back and the D-pad.
 
 ## 8. Button prompts
 

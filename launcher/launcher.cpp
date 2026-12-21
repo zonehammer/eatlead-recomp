@@ -1935,12 +1935,12 @@ namespace
         {
             const ImVec2 at = R(250, 200);
             Laid(dl, Tilt(at, -4, -8, 1, ImVec2((in - 1) * 700 * k, 0)), [&] {
-                const float ts = 194 * k;
+                const float ts = 268 * k;
                 const char* lines[] = { "EAT", "LEAD" };
                 for (int pass = 0; pass < 3; pass++)
                     for (int i = 0; i < 2; i++)
                     {
-                        ImVec2 p = R(62, 2 + i * 172);
+                        ImVec2 p = R(50, -36 + i * 184);
                         if (pass == 0)
                             Inked(dl, Title(), ts, ImVec2(p.x + 12 * k, p.y + 14 * k), kRed, lines[i], 8 * k, 1, kRed);
                         else if (pass == 1)
@@ -1958,7 +1958,7 @@ namespace
                     dl->AddText(Body(), size, ImVec2(p.x + 17 * k, p.y + size * 0.13f), ink, text.c_str(), nullptr, room);
                 });
             };
-            caption(R(330, 34), "RECOMPILED " EL_VERSION, kYellow, comic::kInk, 27 * k, -4, 400 * k);
+            caption(R(372, 26), "RECOMPILED " EL_VERSION, kYellow, comic::kInk, 27 * k, -4, 400 * k);
             if (!s_canPlay && !s_status.empty())
                 caption(R(1062, 836), s_status, kRed, IM_COL32_WHITE, 30 * k, -1.5f, 380 * k);
             else if (!s_updateText.empty())
