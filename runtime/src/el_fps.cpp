@@ -28,8 +28,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <tuple>
 
 namespace
 {
@@ -111,6 +116,39 @@ namespace el
         if (scale > 0)
             PPC_STORE_U32(kScaledTicks, uint32_t(Take(s_scaledCarry, ticks * double(scale))));
     }
+}
+
+// Values the level scripts change by a fixed amount every frame, whatever the frame's length.
+// Every float a script stores comes through here (sub_821FC1D8, el_mouselook.cpp); a change by
+// exactly that amount is scaled by the frame's length, and still stops at exactly 0. Other
+// changes to them (a hit adding to the damage) are left alone. EL_VAR_LOG=1 runs at 30 and 60
+// show others: the same step at both, twice as often at 60.
+void ElScriptFrameStep(uint32_t owner, uint32_t d0, uint32_t d1, double& value)
+{
+    struct Step { uint32_t script, variable; double step; };
+    static constexpr Step kSteps[] = {
+        { 0x021C, 0x72D90009, -1 },           // the player: 60 after a shot
+        { 0x021C, 0x29A5000E, -1 },           // the player: damage taken lately
+        { 0x021C, 0x7F71000D, -4 },           // the player: the pain effect
+        { 0x0379, 0x5F830002, 1.0 / 30 },     // the HUD: a clock in seconds
+        { 0x0228, 0x056F0001, -0.25 },        // characters under computer control
+    };
+    const Step* step = std::find_if(std::begin(kSteps), std::end(kSteps),
+                                    [&](const Step& t) { return t.script == d0 && t.variable == d1; });
+    if (step == std::end(kSteps))
+        return;
+    static std::mutex m;
+    static std::map<std::tuple<uint32_t, uint32_t, uint32_t>, double> s_last;
+    std::lock_guard lock(m);
+    auto [it, added] = s_last.try_emplace({ owner, d0, d1 }, value);
+    const double last = it->second, length = el::ElFrameLength();
+    if (!added && length < 1 && std::abs(last + step->step - value) < 1e-3)
+    {
+        value = double(float(last + step->step * length));
+        if (step->step < 0 && last > 0 && value < 1e-3)
+            value = 0;
+    }
+    it->second = value;
 }
 
 // The per-frame functions of the game's loops: r4 = ticks (sub_8225F3A8 / sub_8225F8A8 play

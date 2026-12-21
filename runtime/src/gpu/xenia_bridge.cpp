@@ -2436,6 +2436,9 @@ namespace
         {
             if (!BeginRows("cheats"))
                 return;
+            bool god = el::options::GodMode();
+            if (RowCheck("God mode", &god, "Hits take no health."))
+                el::options::SetGodMode(god);
             bool ammo = el::options::InfiniteAmmo();
             if (RowCheck("Infinite ammo", &ammo, "Your guns never run out and never need reloading."))
                 el::options::SetInfiniteAmmo(ammo);
@@ -2496,7 +2499,7 @@ namespace
                 { "Cheats", "God mode, ammo, thermal energy and the Battle Gauge.", [&] { TabCheats(); } },
 #endif
 #if GAME_EL
-                { "Cheats", "Infinite ammo.", [&] { TabCheats(); } },
+                { "Cheats", "God mode and infinite ammo.", [&] { TabCheats(); } },
 #endif
                 { "Achievements", "What you have unlocked so far.", [&] { DrawAchievements(scale); } },
             };

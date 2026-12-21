@@ -1,41 +1,56 @@
-// Eat Lead cheats. The player's guns keep their rounds as script variables, written through
+// Eat Lead cheats. The player's health and rounds are script variables, written through
 // sub_821FC1D8 (el_mouselook.cpp passes every float the scripts store here):
+//     health              descriptor ....021C 66FF0001   (the player's script; 175 when full)
 //     rounds in the gun   descriptor ....0212 12D30000
 //     rounds carried      descriptor ....0212 7A070001
-// The script works each one out from the value it stored before, so keeping a count from
-// going down keeps it there: shooting and reloading never use any up. Picking up rounds
-// still adds them.
+// The script works each one out from the value it stored before, so keeping it from going down
+// keeps it there: hits take no health, and shooting and reloading never use rounds up. Healing
+// and picking up rounds still add to them. Other characters keep their health elsewhere.
 #include "game.h"
 
 #if GAME_EL
 #include "log.h"
 #include "options.h"
 
-#include <atomic>
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <utility>
 
 namespace
 {
-    constexpr uint32_t kGun = 0x0212, kRounds = 0x12D30000, kCarried = 0x7A070001;
+    struct Kept
+    {
+        uint32_t script, variable;
+        bool (*on)();
+        const char* name;
+        bool said = false;
+    };
+    Kept s_kept[] = {
+        { 0x021C, 0x66FF0001, el::options::GodMode, "god mode" },
+        { 0x0212, 0x12D30000, el::options::InfiniteAmmo, "infinite ammo" },
+        { 0x0212, 0x7A070001, el::options::InfiniteAmmo, "infinite ammo (carried)" },
+    };
 }
 
 void ElCheatsScriptFloat(uint32_t owner, uint32_t d0, uint32_t d1, double& value)
 {
-    if (d0 != kGun || (d1 != kRounds && d1 != kCarried))
-        return;
-    static std::mutex m;
-    static std::map<uint64_t, double> s_last;   // (owner, which) -> the count stored last
-    std::lock_guard lock(m);
-    double& last = s_last.try_emplace((uint64_t(owner) << 1) | (d1 == kCarried), -1).first->second;
-    if (el::options::InfiniteAmmo() && last >= 0 && value < last)
+    for (Kept& kept : s_kept)
     {
-        static std::atomic<bool> s_said{ false };
-        if (!s_said.exchange(true))
-            el::Log("Cheats: infinite ammo at work (%.0f kept at %.0f)", value, last);
-        value = last;
+        if (d0 != kept.script || d1 != kept.variable)
+            continue;
+        static std::mutex m;
+        static std::map<std::pair<uint32_t, uint32_t>, double> s_last;   // (owner, variable) -> the value stored last
+        std::lock_guard lock(m);
+        double& last = s_last.try_emplace({ owner, d1 }, -1).first->second;
+        if (kept.on() && last >= 0 && value < last)
+        {
+            if (!std::exchange(kept.said, true))
+                el::Log("Cheats: %s at work (%.0f kept at %.0f)", kept.name, value, last);
+            value = last;
+        }
+        last = value;
+        return;
     }
-    last = value;
 }
 #endif

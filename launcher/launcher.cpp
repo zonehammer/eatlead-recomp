@@ -497,6 +497,7 @@ namespace
         s_ini.Set("infinite_gauge", Checked(kCheatGauge));
 #endif
 #if GAME_EL
+        s_ini.Set("god_mode", Checked(kCheatGod));
         s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
 #endif
 #if GAME_JWSH
@@ -1413,7 +1414,8 @@ namespace
 #endif
 #if GAME_EL
         // Cheats (el_cheats.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"Infinite ammo.");
+        AddSection(L"Cheats", L"God mode and infinite ammo.");
+        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no health.");
         Check(kCheatAmmo, L"Infinite ammo", ini.Get("infinite_ammo", 0) != 0, L"Your guns never run out and never need reloading.");
 #endif
         AddSection(L"Help", L"Updates, bug reports and your achievements.");

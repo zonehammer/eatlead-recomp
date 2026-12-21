@@ -53,7 +53,9 @@ those blocks that says "Eat Lead" may really mean the older game. Eat Lead's own
 - **Infinite ammo** (`el_cheats.cpp`): the weapon owner's `0212 12D30000` (rounds in the gun) and
   `0212 7A070001` (rounds carried). The script works each from its last stored value, so keeping it
   from going down holds it. Tested in game.
-- **God mode:** not found. Health was never seen changing in the var log (the tests took no damage).
+- **God mode** (`el_cheats.cpp`): the player's health is `021C 66FF0001` (175 when full, a hit takes
+  10 to 12, 0 is dead), kept from going down the same way. Tested: 50 s in steady gunfire. A death
+  that doesn't go through health (a fall, a scripted one) is not checked.
 - **Input:** XamInputGetState fills 0x8244BC28 (48 bytes a pad); `sub_820AE748` makes the processed
   pads at 0x824BACD0 + pad*2116. `sub_8216E468(pad, query, control)` returns a stick value (query 5
   = after the dead zone; control 1 = right X, 3 = right Y). The player's control script reads the
@@ -76,8 +78,16 @@ applied to the camera's angle at once, never past the wanted one.
 Measured: the stick turns 10.69 degrees in 0.5 s at 30, 60 and 144 FPS; 682 counts turn 45.012
 degrees in one frame, also while aiming.
 
-Not checked: slow motion, turrets, cover, boss fights, and scripts that may count frames themselves.
-Any other script doing "a fixed amount every frame" can be found the same way (EL_VAR_LOG=1).
+Without the stick: an automatic reload takes 0.63 s at 30 FPS and 0.62 s at 60 (0.32 s at 60 with
+`EL_NO_FRAME_STEP=1`).
+
+**Script values that count frames** (`ElScriptFrameStep` in `el_fps.cpp`): a table of variables the
+scripts change by a fixed amount every frame, scaled by the frame's length. Five so far, from the first
+level and the butcher's shop fight; later levels will have more. To find them, run the same place at
+`EL_FPS=30` and `60` with `EL_VAR_LOG=1`: the same step at both rates, twice as often at 60. On / off
+flags and list counters look like that too; leave those.
+
+Not checked: slow motion, turrets, cover, boss fights, later levels.
 
 ## 6. Testing on the user's PC
 
@@ -89,7 +99,7 @@ Any other script doing "a fixed amount every frame" can be found the same way (E
 - **Never test with the user's save or controller.** Pass `--hdd` with a copy of `game/hdd`, and set
   `EL_NO_PADS=1` (their controller drives a test window even in the background). `FPS:n` writes to
   `eatlead.ini`, so put that back; `EL_FPS=n` sets the rate for one run.
-- Steps: `HOLD:LT:t:x:y` (moves the mouse half-way through), `MOUSE:x:y`, `LOOK:RIGHT:t`, `MOVE:UP:t`, `HOLD:LT:t`, `HOLD:RT:t`, `CHEATS:n` (2 = ammo),
+- Steps: `HOLD:LT:t:x:y` (moves the mouse half-way through), `MOUSE:x:y`, `LOOK:RIGHT:t`, `MOVE:UP:t`, `HOLD:LT:t`, `HOLD:RT:t`, `CHEATS:n` (1 = god mode, 2 = ammo),
   `FOV:n`, `PROMPTS:n`, `SNAP` (guest memory to memsnap_N.bin, 540 MB each), `WATCH:secs:addr...`
   (write watchpoints, writers in the log), `CAMSCAN` / `CAMSCAN:PAD`, `MENU`, `EXIT`.
 - Resolve `exe:` offsets with `tools/resolve_profile.py` `load_map` on `build/runtime/EatLeadRecomp.map`.

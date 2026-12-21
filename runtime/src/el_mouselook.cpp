@@ -44,6 +44,7 @@ extern "C" void __imp__sub_8222F428(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__sub_82172020(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__sub_821FC1D8(PPCContext& ctx, uint8_t* base);
 void ElCheatsScriptFloat(uint32_t owner, uint32_t d0, uint32_t d1, double& value);   // el_cheats.cpp
+void ElScriptFrameStep(uint32_t owner, uint32_t d0, uint32_t d1, double& value);    // el_fps.cpp
 
 namespace el { double ElFrameLength(); }   // el_fps.cpp: 1 at 30 FPS, 0.5 at 60
 
@@ -184,6 +185,8 @@ PPC_FUNC(sub_821FC1D8)
 {
     const uint32_t descriptor = ctx.r4.u32;
     const uint32_t d0 = PPC_LOAD_U32(descriptor) & 0xFFFF, d1 = PPC_LOAD_U32(descriptor + 4);
+    ElScriptFrameStep(ctx.r3.u32, d0, d1, ctx.f1.f64);
+    ElCheatsScriptFloat(ctx.r3.u32, d0, d1, ctx.f1.f64);
     static const bool s_varLog = std::getenv("EL_VAR_LOG") != nullptr;   // diagnostics: what the scripts store
     if (s_varLog)
     {
@@ -197,7 +200,6 @@ PPC_FUNC(sub_821FC1D8)
             el::Log("Var: %08X %04X %08X %.4f -> %.4f", ctx.r3.u32, d0, d1, it->second, ctx.f1.f64);
         it->second = ctx.f1.f64;
     }
-    ElCheatsScriptFloat(ctx.r3.u32, d0, d1, ctx.f1.f64);
     __imp__sub_821FC1D8(ctx, base);
 }
 #endif

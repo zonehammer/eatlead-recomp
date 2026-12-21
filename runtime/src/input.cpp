@@ -178,7 +178,7 @@ namespace el
                         step.trigger = std::atoi(part[1].c_str()), ok = true;
 #endif
 #if GAME_EL
-                    else if (part.size() == 2 && part[0] == "CHEATS")   // infinite ammo 2
+                    else if (part.size() == 2 && part[0] == "CHEATS")   // god mode 1 + infinite ammo 2
                         step.kind = Kind::Cheats, step.trigger = std::atoi(part[1].c_str()), ok = true;
 #endif
                     else if (part[0] == "CAMSCAN")   // test scripts: the camera finder (F7; CAMSCAN:PAD Shift+F7)
@@ -273,7 +273,7 @@ namespace el
                             options::SetCameraFov(st.trigger);
 #if GAME_EL
                         if (st.kind == Kind::Cheats)
-                            options::SetInfiniteAmmo(st.trigger & 2);
+                            options::SetGodMode(st.trigger & 1), options::SetInfiniteAmmo(st.trigger & 2);
 #endif
 #if GAME_LP2
                         if (st.kind == Kind::Cheats)
