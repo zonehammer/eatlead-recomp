@@ -2430,6 +2430,19 @@ namespace
         }
 #endif
 
+#if GAME_EL
+        // Cheats (el_cheats.cpp): they work at once, in the middle of a level too.
+        void TabCheats()
+        {
+            if (!BeginRows("cheats"))
+                return;
+            bool ammo = el::options::InfiniteAmmo();
+            if (RowCheck("Infinite ammo", &ammo, "Your guns never run out and never need reloading."))
+                el::options::SetInfiniteAmmo(ammo);
+            EndRows();
+        }
+#endif
+
 #if GAME_JWSH
         // Cheats: the game's own damage and Tequila settings (ini_override.cpp), read when it starts.
         void TabCheats()
@@ -2481,6 +2494,9 @@ namespace
                 { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); } },
 #if GAME_LP2
                 { "Cheats", "God mode, ammo, thermal energy and the Battle Gauge.", [&] { TabCheats(); } },
+#endif
+#if GAME_EL
+                { "Cheats", "Infinite ammo.", [&] { TabCheats(); } },
 #endif
                 { "Achievements", "What you have unlocked so far.", [&] { DrawAchievements(scale); } },
             };

@@ -749,7 +749,7 @@ namespace
         bool folder = FromFolder();
         SetWindowTextW(Item(kSourceNote), folder
                            ? L"The folder with default.xex and the nativeXenon folder (from extract-xiso, Xenia, etc.). It's copied."
-                           : L"A dump of your own Xbox 360 disc of Eat Lead (2010).");
+                           : L"A dump of your own Xbox 360 disc of Eat Lead (2009).");
         EnableWindow(Item(kDeleteIso), !folder && !s_busy);
         if (folder)
             SendMessageW(Item(kDeleteIso), BM_SETCHECK, BST_UNCHECKED, 0);

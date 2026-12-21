@@ -496,6 +496,9 @@ namespace
         s_ini.Set("infinite_energy", Checked(kCheatEnergy));
         s_ini.Set("infinite_gauge", Checked(kCheatGauge));
 #endif
+#if GAME_EL
+        s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
+#endif
 #if GAME_JWSH
         s_ini.Set("god_mode", Checked(kCheatGod));
         s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
@@ -1407,6 +1410,11 @@ namespace
               L"Your thermal energy fills up the first time you use some, and stays full.");
         Check(kCheatGauge, L"Infinite Battle Gauge", ini.Get("infinite_gauge", 0) != 0, L"Dying costs no Battle Gauge, so you can always come back.");
 
+#endif
+#if GAME_EL
+        // Cheats (el_cheats.cpp, as the F1 menu's Cheats page).
+        AddSection(L"Cheats", L"Infinite ammo.");
+        Check(kCheatAmmo, L"Infinite ammo", ini.Get("infinite_ammo", 0) != 0, L"Your guns never run out and never need reloading.");
 #endif
         AddSection(L"Help", L"Updates, bug reports and your achievements.");
         Button(kCheckUpdates, L"Updates", L"Check", L"Looks for a new release on GitHub.");

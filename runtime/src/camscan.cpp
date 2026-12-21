@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -566,6 +567,8 @@ namespace el::camscan
         void RunPadReaders()
         {
             uint32_t pad = padaim::PadAddress();
+            if (const char* at = std::getenv("EL_PAD_WATCH"))   // the pad data to watch, where padaim doesn't know it
+                pad = uint32_t(std::strtoul(at, nullptr, 16));
             if (!pad)
             {
                 Log("Pad readers: no pad object yet - start gameplay first");

@@ -88,7 +88,7 @@ namespace el
 
         struct AutoPress
         {
-            enum class Kind { Prompts, Mouse, Tap, QuickTap, Wait, Hold, Move, Look, Menu, Keyboard, Fps, Fov, Cheats, Hurt, Spend, Gauge, Snap, Watch, Exit };
+            enum class Kind { Prompts, Mouse, Tap, QuickTap, Wait, Hold, Move, Look, Menu, Keyboard, Fps, Fov, Cheats, Hurt, Spend, Gauge, Snap, Watch, CamScan, Exit };
             struct Step { Kind kind; uint16_t bits; int trigger; int dx, dy; double seconds; int mouseX = 0, mouseY = 0; uint32_t watch[8] = {}; };
             std::vector<Step> steps;
             double delay = 50.0, total = 0;
@@ -169,6 +169,12 @@ namespace el
                         step.kind = part[0] == "CHEATS" ? Kind::Cheats : part[0] == "HURT" ? Kind::Hurt : part[0] == "SPEND" ? Kind::Spend : Kind::Gauge,
                         step.trigger = std::atoi(part[1].c_str()), ok = true;
 #endif
+#if GAME_EL
+                    else if (part.size() == 2 && part[0] == "CHEATS")   // infinite ammo 2
+                        step.kind = Kind::Cheats, step.trigger = std::atoi(part[1].c_str()), ok = true;
+#endif
+                    else if (part[0] == "CAMSCAN")   // test scripts: the camera finder (F7; CAMSCAN:PAD Shift+F7)
+                        step.kind = Kind::CamScan, step.seconds = 1, step.dx = part.size() > 1 && part[1] == "PAD", ok = true;
                     else if (part[0] == "SNAP")   // test scripts: guest memory to memsnap_<n>.bin
                         step.kind = Kind::Snap, step.seconds = 1, ok = true;
                     else if (part[0] == "WATCH" && part.size() >= 3)   // WATCH:seconds:addr[:addr...] (hex)
@@ -255,6 +261,10 @@ namespace el
                             options::SetFps(st.trigger);
                         if (st.kind == Kind::Fov)
                             options::SetCameraFov(st.trigger);
+#if GAME_EL
+                        if (st.kind == Kind::Cheats)
+                            options::SetInfiniteAmmo(st.trigger & 2);
+#endif
 #if GAME_LP2
                         if (st.kind == Kind::Cheats)
                         {
@@ -277,6 +287,8 @@ namespace el
                             std::snprintf(path, sizeof(path), "memsnap_%d.bin", s_snaps++);
                             camscan::Snapshot(path);
                         }
+                        if (st.kind == Kind::CamScan)
+                            st.dx ? camscan::StartPadReaders() : camscan::Start();
                         if (st.kind == Kind::Watch)
                             camscan::WatchWrites(st.watch, st.dx, st.mouseX / 1000.0);
                         if (st.kind == Kind::Mouse)
@@ -531,8 +543,11 @@ namespace el
         bool MouseAim(int16_t& rx, int16_t& ry, uint16_t& buttons, uint8_t& lt, uint8_t& rt)
         {
             std::lock_guard lock(s_mouseLock);
+            // Test runs (EL_NO_MOUSE_CAPTURE=1) never take the real mouse, so they leave the
+            // desktop alone; autopress MOUSE steps still reach the camera (TakeLookDelta).
+            static const bool s_noCapture = std::getenv("EL_NO_MOUSE_CAPTURE") != nullptr;
             HWND fg = GetForegroundWindow();
-            bool game = fg && fg != GetConsoleWindow() && (options::MouseAim() || photo::Active()) &&
+            bool game = !s_noCapture && fg && fg != GetConsoleWindow() && (options::MouseAim() || photo::Active()) &&
                         !renderer::OverlayOpen();
             if (game)
             {

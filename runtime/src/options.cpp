@@ -603,7 +603,7 @@ namespace el::options
         // hook to give it to.
         s_mouseDirect = false;
 #if !(GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2)
-        s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; Eat Lead: lp2_mouselook.cpp
+        s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; LP2: lp2_mouselook.cpp; Eat Lead: el_mouselook.cpp is not finished
 #endif
         s_musicMode = 0;
 #if !GAME_FR

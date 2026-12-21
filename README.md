@@ -1,14 +1,15 @@
-<p align="center"><img src="docs/banner.jpg" alt="Eat Lead Recompiled - Project Frostbite, native PC port" width="100%"></p>
+<p align="center"><img src="docs/banner.jpg" alt="Eat Lead Recompiled - native PC port" width="100%"></p>
 
 # Eat Lead Recompiled
 
-A native Windows port of **Eat Lead** (Xbox 360, 2010, Capcom) made by **static
-recompilation**: the game's PowerPC code is translated to C++ and compiled for x64, then run on
-a small runtime that plays the part of the console. Graphics and audio use
-[Xenia](https://github.com/xenia-project/xenia)'s GPU and audio emulation; the recompiler is
+A native Windows port of **Eat Lead: The Return of Matt Hazard** (Xbox 360, 2009, Vicious Cycle /
+D3 Publisher) made by **static recompilation**: the game's PowerPC code is translated to C++ and
+compiled for x64, then run on a small runtime that plays the part of the console. Graphics and audio
+use [Xenia](https://github.com/xenia-project/xenia)'s GPU and audio emulation; the recompiler is
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
 
 It is built on the runtime, launcher and tools of
+[Lost Planet 2 Recompiled](https://github.com/zonehammer/LostPlanet2-Recomp),
 [Stranglehold Recompiled](https://github.com/zonehammer/Stranglehold-recomp),
 [Fracture Recompiled](https://github.com/zonehammer/fracture-recomp),
 [Dark Sector Recompiled](https://github.com/zonehammer/darksector-recomp),
@@ -22,62 +23,39 @@ derived from the game is ever committed.
 
 ## Status
 
-Work in progress, playable from the start of the campaign. It boots, plays its logos and
-cutscenes, saves, and runs Episode 1 with sound. The whole campaign has not been played through
-yet. [Releases](https://github.com/zonehammer/eatlead-recomp/releases) have the installer.
+First release, work in progress. It boots, plays its movies, saves and loads, and plays the first
+level with sound. The whole game has not been played through yet.
+[Releases](https://github.com/zonehammer/eatlead-recomp/releases) have the installer.
 
-Not tested yet: later episodes, split screen, playing on Linux, a handheld PC, and the
-`EatLeadSetup.exe` installer. Online play is not supported.
+Not tested yet: later levels, playing on Linux, a handheld PC, and the `EatLeadSetup.exe`
+installer. Online play is not supported.
 
-### What's new in 0.2.1
+Known limits:
+- The mouse turns the camera through the game's right stick, so it follows the game's turn speed and
+  curve. True 1:1 mouse aim is still being worked on.
+- There is no god mode yet: the game keeps health in its scripts and it hasn't been found.
 
-- **Controller support is back in the launcher.** The updated launcher in 0.2.0 removed it by accident.
-  D-pad or left stick moves, **A** selects, **B** goes back, **LB / RB** change section and **Start** plays.
+### What's new in 0.1.0
 
-### What's new in 0.2.0
-
-- **New launcher:** drawn like the game's menus and the F1 menu, with the ring of sections, a help line
-  for every option and the arrow keys working throughout. Every setting is where the F1 menu has it.
-- **Fits small screens:** the launcher and its windows fit a 1280x720 screen at any Windows scaling.
-- Setup has the same colours.
-
-### What's new in 0.1.3
-
-- **Much faster on the processor:** a build that once failed to configure kept that failure's empty
-  settings, so the runtime and graphics emulator were built with no compiler optimisation at all. The
-  build now always optimises. On the test PC, a busy level with the frame rate uncapped went from 7 FPS
-  to over 200.
-- **HD texture work kept:** a small animated texture was enlarged again about 150 times a second. Each
-  enlarged frame is now kept and reused.
-
-### What's new in 0.1.2
-
-- **Shader cache kept under Proton:** on Linux handhelds such as the ROG Ally, the saved shader cache
-  could be thrown away on every launch, so every shader was built again while you played. That cost
-  a lot of frame rate in busy areas such as the jungle. It's now kept between launches.
-- **Saves written straight to disk,** so quitting or a crash right after an autosave can't cut it short.
-  Every save is noted in the log.
-- 0.1.1 fixed a memory leak in levels that crashed the game after a few minutes.
+- First release.
+- **Launcher and F1 menu** drawn in 3D in the game's own style, fully usable with a controller.
+- **Field of view** slider, widening the play camera where the game builds its view.
+- **HD button prompts** for Xbox, PlayStation and keyboard / mouse, in the launcher and F1 menu.
+- **Infinite ammo** cheat on its own Cheats page.
 
 ## Features
 
-- **Frame rate:** 30 (the original), 40, 60, 120, 144, 165, 240, 360 or your monitor's. The game
-  runs at the same speed at every rate. V-Sync with even frame pacing.
 - **Resolution:** 720p, 1440p or 4K, in a window or fullscreen, with bilinear, AMD CAS, AMD FSR or
   NVIDIA NIS scaling, FXAA or SMAA, and 16x texture filtering.
-- **Field of view:** 60 to 110 degrees (the game's own is 73).
-- **Button prompts:** Xbox, PlayStation or keyboard and mouse, changing as you switch device. The
-  picture on the controls screens follows.
+- **Field of view:** 60 to 120 degrees (the game's own is 75).
+- **Button prompts:** Xbox, PlayStation or keyboard and mouse, drawn in HD.
 - **Controllers:** Xbox, PlayStation and others through SDL2, with rumble.
-- **Keyboard and mouse:** the mouse turns the camera directly, and every key can be changed.
-- **F1 menu and launcher:** made to match the game. Every setting is in both.
-- **Cheats:** god mode, infinite ammo, infinite thermal energy and infinite Battle Gauge. Off by
-  default, and they can be switched in the middle of a mission.
-- **Picture:** brightness, contrast, gamma, colour and five optional screen filters.
-- **Saves** are kept in `game\hdd`, with automatic backups and import from Xenia.
-- **Achievements** with pop-ups and a list.
-- **Languages:** English, German, French, Spanish and Italian.
-- A handheld preset, a shader cache, a controller test and a bug report button.
+- **Keyboard and mouse,** with every key changeable.
+- **F1 menu and launcher:** made to match the game, controller-driven. Every setting is in both.
+- **Cheats:** infinite ammo. Off by default, and it can be switched in the middle of a level.
+- **Picture:** brightness, contrast, gamma, colour and optional screen filters.
+- **Saves** are kept in `game\hdd`, with automatic backups.
+- A shader cache, a controller test and a bug report button.
 
 ## Installing (Windows 10/11, 64-bit)
 
@@ -100,7 +78,7 @@ hand as below and please report it.
 
    ```bat
    git clone https://github.com/zonehammer/eatlead-recomp.git
-   cd EatLead-Recomp
+   cd eatlead-recomp
    python tools\build.py --iso "D:\path\to\Eat Lead.iso"
    ```
 
@@ -130,6 +108,8 @@ hand as below and please report it.
   (vector multiply-add rounding, EDRAM ranges).
 - [Xenia](https://github.com/xenia-project/xenia): GPU and audio emulation, and the
   reference for the console's behaviour.
+- Fonts: [Teko](https://fonts.google.com/specimen/Teko) and
+  [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed), under the SIL Open Font Licence.
 - [SDL2](https://www.libsdl.org/), [Dear ImGui](https://github.com/ocornut/imgui),
   [FFmpeg](https://ffmpeg.org/), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling).
 
@@ -138,4 +118,5 @@ hand as below and please report it.
 Eat Lead Recompiled's own code is released under the [MIT licence](LICENSE); the
 third-party projects keep their own licences. This project contains no game code or assets and
 is intended for people who own a legitimate copy of Eat Lead. It is not affiliated with or
-endorsed by Capcom. Lost Planet is a trademark of Capcom.
+endorsed by Vicious Cycle Software or D3 Publisher. Eat Lead: The Return of Matt Hazard is a
+trademark of its owners.
