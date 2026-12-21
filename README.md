@@ -23,17 +23,31 @@ derived from the game is ever committed.
 
 ## Status
 
-First release, work in progress. It boots, plays its movies, saves and loads, and plays the first
-level with sound. The whole game has not been played through yet.
+Work in progress. It boots, plays its movies, saves and loads, and plays the first levels with sound.
+The whole game has not been played through yet.
 [Releases](https://github.com/zonehammer/eatlead-recomp/releases) have the installer.
 
 Not tested yet: later levels, playing on Linux, a handheld PC, and the `EatLeadSetup.exe`
 installer. Online play is not supported.
 
 Known limits:
-- The mouse turns the camera through the game's right stick, so it follows the game's turn speed and
-  curve. True 1:1 mouse aim is still being worked on.
-- There is no god mode yet: the game keeps health in its scripts and it hasn't been found.
+- Above 30 FPS, scripts in later levels may still run too fast in places. If something does, please
+  report where.
+- God mode stops hits. Falls and scripted deaths have not been checked.
+- Slow motion, turrets and boss fights have not been checked at high frame rates or with the mouse.
+
+### What's new in 0.2.0
+
+- **Correct game speed at every frame rate:** the game was built for 30 FPS and ran faster above it.
+  Movement, reloading, turning and the combat timers found so far now run at the same speed at 30, 60
+  and 144 FPS, also when the rate changes in the middle of a level.
+- **True 1:1 mouse aim:** the mouse turns the camera by its exact angle, with no dead zone, curve or
+  speed limit, also while aiming. "Native mouse look" turns it off.
+- **New comic look** for the launcher and the F1 menu: sound effects, flying shells and a wisecrack
+  from Matt for every section. The F1 menu has a window onto the running game, so an option shows its
+  effect as it changes.
+- **God mode**, and infinite ammo no longer covers the enemies' guns.
+- **Keyboard:** R reloads now, C changes shoulder. Keys you set yourself are kept.
 
 ### What's new in 0.1.0
 
@@ -47,12 +61,14 @@ Known limits:
 
 - **Resolution:** 720p, 1440p or 4K, in a window or fullscreen, with bilinear, AMD CAS, AMD FSR or
   NVIDIA NIS scaling, FXAA or SMAA, and 16x texture filtering.
+- **Frame rate:** 30 (the original), 40, 60, 120, 144, 165, 240, 360 or your monitor's, at the same game
+  speed.
 - **Field of view:** 60 to 120 degrees (the game's own is 75).
 - **Button prompts:** Xbox, PlayStation or keyboard and mouse, drawn in HD.
 - **Controllers:** Xbox, PlayStation and others through SDL2, with rumble.
-- **Keyboard and mouse,** with every key changeable.
+- **Keyboard and mouse:** 1:1 mouse aim, and every key can be changed.
 - **F1 menu and launcher:** made to match the game, controller-driven. Every setting is in both.
-- **Cheats:** infinite ammo. Off by default, and it can be switched in the middle of a level.
+- **Cheats:** god mode and infinite ammo. Off by default, and they can be switched in the middle of a level.
 - **Picture:** brightness, contrast, gamma, colour and optional screen filters.
 - **Saves** are kept in `game\hdd`, with automatic backups.
 - A shader cache, a controller test and a bug report button.
@@ -108,8 +124,11 @@ hand as below and please report it.
   (vector multiply-add rounding, EDRAM ranges).
 - [Xenia](https://github.com/xenia-project/xenia): GPU and audio emulation, and the
   reference for the console's behaviour.
-- Fonts: [Teko](https://fonts.google.com/specimen/Teko) and
-  [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed), under the SIL Open Font Licence.
+- Fonts, under the SIL Open Font Licence: [Bangers](https://fonts.google.com/specimen/Bangers),
+  [Anton](https://fonts.google.com/specimen/Anton),
+  [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed),
+  [Teko](https://fonts.google.com/specimen/Teko) and
+  [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed).
 - [SDL2](https://www.libsdl.org/), [Dear ImGui](https://github.com/ocornut/imgui),
   [FFmpeg](https://ffmpeg.org/), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling).
 

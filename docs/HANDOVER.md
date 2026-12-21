@@ -2,7 +2,7 @@
 
 For the next agent picking this up. Started 19 Dec 2026 from a copy of Lost Planet 2 Recompiled 0.2.1
 (itself built from Stranglehold, Fracture and the older ports), following the user's recomp playbook.
-Nothing is pushed until the user has built and checked it.
+Nothing is pushed until the user says so. Released: 0.1.0 and 0.2.0 (both 21 Dec 2026).
 
 ## 1. What this is
 
